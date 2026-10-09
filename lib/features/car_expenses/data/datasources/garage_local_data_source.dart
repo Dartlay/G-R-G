@@ -13,15 +13,23 @@ class GarageLocalDataSourceImpl implements GarageLocalDataSource {
     return File('${directory.path}/multi_car_garage_storage.json');
   }
 
+  /// Пустой гараж: машины, расходы и отдельный журнал масла.
+  /// Старые файлы без `oilEntries` читаются как пустой журнал.
+  static Map<String, dynamic> _emptyGarage() => {
+    'cars': <dynamic>[],
+    'expenses': <dynamic>[],
+    'oilEntries': <dynamic>[],
+  };
+
   @override
   Future<Map<String, dynamic>> loadGarageData() async {
     try {
       final file = await _getStorageFile();
-      if (!await file.exists()) return {'cars': [], 'expenses': []};
+      if (!await file.exists()) return _emptyGarage();
       final contents = await file.readAsString();
       return jsonDecode(contents) as Map<String, dynamic>;
     } catch (e) {
-      return {'cars': [], 'expenses': []};
+      return _emptyGarage();
     }
   }
 

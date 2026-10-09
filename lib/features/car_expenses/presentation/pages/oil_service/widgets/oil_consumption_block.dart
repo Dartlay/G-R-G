@@ -3,20 +3,27 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../domain/entities/expense_entity.dart';
+import '../../../../domain/entities/oil_entry_entity.dart';
 import '../../../../domain/services/oil_consumption_calculator.dart';
 
-/// Блок «Расход масла» на карточке маслосервиса.
+/// Блок «Расход масла» на экране маслосервиса.
 ///
-/// Считает реальный угар двигателя по доливам из сервисной книжки:
+/// Считает реальный угар двигателя по журналу масла (и старым записям ТО):
 /// сколько литров ушло на 1000 км, растёт жор или падает,
-/// и как давно был последний долив.
+/// и как давно заливали масло.
 class OilConsumptionBlock extends StatelessWidget {
+  /// Старые записи ТО, где литры долива писали прямо в ТО.
   final List<ExpenseEntity> serviceRecords;
+
+  /// Журнал масла: замены и доливы со своим экраном.
+  final List<OilEntryEntity> oilEntries;
+
   final double currentMileage;
 
   const OilConsumptionBlock({
     super.key,
-    required this.serviceRecords,
+    this.serviceRecords = const [],
+    this.oilEntries = const [],
     required this.currentMileage,
   });
 
@@ -24,6 +31,7 @@ class OilConsumptionBlock extends StatelessWidget {
   Widget build(BuildContext context) {
     final report = OilConsumptionCalculator.calculate(
       serviceRecords: serviceRecords,
+      oilEntries: oilEntries,
       currentMileage: currentMileage,
     );
 
@@ -79,8 +87,8 @@ class OilConsumptionBlock extends StatelessWidget {
 
         if (consumption == null)
           Text(
-            'Мало данных. Отметь минимум два ТО с пробегом и литрами долива — '
-            'и тут появится реальный жор мотора.',
+            'Мало данных. Отметь в журнале масла минимум две точки (замену и '
+            'долив) — и тут появится реальный жор мотора.',
             style: TextStyle(
               color: AppColors.textSecondary.withValues(alpha: 0.7),
               fontSize: 12,
@@ -144,23 +152,25 @@ class OilConsumptionBlock extends StatelessWidget {
     );
   }
 
-  /// «Последний долив: 0.5 л • 1 200 км назад» или подсказка,
-  /// что доливов вообще ещё не отмечали.
+  /// «Последняя запись: 0.5 л • Shell Helix 5W-40 • 1 200 км назад» или
+  /// подсказка, что в журнале масла ещё пусто.
   static String _lastTopUpLine(
     OilConsumptionReport report,
     NumberFormat formatter,
   ) {
     if (report.topUpsCount == 0) {
-      return 'Доливов пока не было — впиши литры в записи ТО, где доливал масло.';
+      return 'Записей масла пока нет — отметь в журнале замену или долив.';
     }
 
     final String liters = _formatLiters(report.lastTopUpLiters ?? 0);
     final String km = formatter.format(report.kmSinceLastTopUp);
+    final String name = report.lastTopUpTitle?.trim() ?? '';
+    final String namePart = name.isEmpty ? '' : ' • $name';
 
     if (report.kmSinceLastTopUp > 0) {
-      return 'Последний долив: $liters л • $km км назад.';
+      return 'Последняя запись: $liters л$namePart • $km км назад.';
     }
-    return 'Последний долив: $liters л.';
+    return 'Последняя запись: $liters л$namePart.';
   }
 
   /// Литры без хвостовых нулей: 0.50 -> 0.5, 1.00 -> 1.

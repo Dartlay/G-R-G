@@ -5,11 +5,14 @@ import 'package:car_list/core/router/app_routes.dart';
 import 'package:car_list/core/theme/app_theme.dart';
 import 'package:car_list/core/widgets/app_animated_bg.dart';
 import 'package:car_list/core/widgets/app_flexible_appbar.dart';
+import 'package:car_list/core/widgets/app_toast.dart';
+import 'package:car_list/core/widgets/odometer_bottom_sheet.dart';
 import 'package:car_list/features/car_expenses/domain/entities/car_entity.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import '../../bloc/garage_bloc.dart';
+import '../../bloc/garage_event.dart';
 import '../../bloc/garage_state.dart';
 
 class CarDetailsPage extends StatefulWidget {
@@ -229,35 +232,55 @@ class _CarDetailsPageState extends State<CarDetailsPage> {
         ),
         const SizedBox(height: 24),
 
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-          decoration: BoxDecoration(
-            color: AppColors.emerald.withValues(alpha: 0.08),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: AppColors.emerald.withValues(alpha: 0.25)),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text(
-                'ТЕКУЩИЙ ПРОБЕГ',
-                style: TextStyle(
-                  color: AppColors.textSecondary,
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: 0.5,
-                ),
+        // Тап по плашке — окно одометра (вписать пробег или сбросить в 0),
+        // иконка маслёнки — переход на отдельный экран маслосервиса.
+        InkWell(
+          onTap: () => _openOdometerForm(context, car),
+          borderRadius: BorderRadius.circular(20),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+            decoration: BoxDecoration(
+              color: AppColors.emerald.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: AppColors.emerald.withValues(alpha: 0.25),
               ),
-              Text(
-                '${car.currentMileage.toInt()} КМ',
-                style: const TextStyle(
-                  color: AppColors.emerald,
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                  fontFamily: 'Courier',
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'ТЕКУЩИЙ ПРОБЕГ',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: AppColors.textSecondary,
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 0.5,
+                    ),
+                  ),
                 ),
-              ),
-            ],
+                const SizedBox(width: 8),
+                _buildOilShortcut(car),
+                const SizedBox(width: 12),
+                Text(
+                  '${car.currentMileage.toInt()} КМ',
+                  style: const TextStyle(
+                    color: AppColors.emerald,
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                    fontFamily: 'Courier',
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Icon(
+                  Icons.edit_rounded,
+                  size: 14,
+                  color: AppColors.emerald.withValues(alpha: 0.5),
+                ),
+              ],
+            ),
           ),
         ),
         const SizedBox(height: 32),
@@ -303,6 +326,57 @@ class _CarDetailsPageState extends State<CarDetailsPage> {
           ],
         ),
       ],
+    );
+  }
+
+  /// Иконка-маслёнка: быстрый переход на отдельный экран маслосервиса.
+  Widget _buildOilShortcut(CarEntity car) {
+    return Tooltip(
+      message: 'Маслосервис: интервал и журнал масла',
+      child: InkWell(
+        onTap: () => context.goNamed(
+          AppRoutes.oilService.name,
+          pathParameters: {'carId': car.id},
+        ),
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            color: AppColors.accentOrange.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: AppColors.accentOrange.withValues(alpha: 0.35),
+            ),
+          ),
+          child: const Icon(
+            Icons.oil_barrel_rounded,
+            color: AppColors.accentOrange,
+            size: 18,
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Окно одометра: вписать фактический пробег с приборки или сбросить в ноль.
+  void _openOdometerForm(BuildContext context, CarEntity car) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (modalContext) => OdometerBottomSheet(
+        car: car,
+        onSave: (mileage) {
+          context.read<GarageBloc>().add(
+            SetCarMileageEvent(carId: car.id, mileage: mileage),
+          );
+          Navigator.pop(modalContext);
+          AppToast.show(
+            context,
+            message: mileage == 0 ? 'Одометр сброшен в 0' : 'Пробег обновлён',
+          );
+        },
+      ),
     );
   }
 

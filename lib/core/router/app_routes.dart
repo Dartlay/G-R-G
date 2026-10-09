@@ -76,9 +76,12 @@ abstract class AppRoutes {
   // 3) Расходы (список как в банке)
   static const AppRoute expenses = AppRoute('expenses', parent: carDetails);
 
-  // 4 и 5) Сервисная книжка (масло, подвеска, ремонт)
+  // 4 и 5) Сервисная книжка (ремонт, ТО, запчасти)
   static const AppRoute serviceHistory = AppRoute(
     'service',
     parent: carDetails,
   );
+
+  // 6) Маслосервис: интервал замены и журнал масла (какое масло, сколько, когда)
+  static const AppRoute oilService = AppRoute('oil', parent: carDetails);
 }

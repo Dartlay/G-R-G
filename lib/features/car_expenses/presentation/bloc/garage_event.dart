@@ -1,4 +1,5 @@
 import 'package:car_list/features/car_expenses/domain/entities/expense_entity.dart';
+import 'package:car_list/features/car_expenses/domain/entities/oil_entry_entity.dart';
 import 'package:equatable/equatable.dart';
 import '../../domain/entities/car_entity.dart';
 
@@ -54,6 +55,45 @@ class AddCarMileageEvent extends GarageEvent {
 
   @override
   List<Object?> get props => [carId, kmAdded];
+}
+
+/// Жёстко выставить одометр: вписали фактический пробег или сбросили в ноль.
+class SetCarMileageEvent extends GarageEvent {
+  final String carId;
+  final double mileage;
+
+  const SetCarMileageEvent({required this.carId, required this.mileage});
+
+  @override
+  List<Object?> get props => [carId, mileage];
+}
+
+// 🔥 Журнал масла: какое масло залили, сколько и на каком пробеге
+class AddOilEntryEvent extends GarageEvent {
+  final OilEntryEntity oilEntry;
+
+  const AddOilEntryEvent({required this.oilEntry});
+
+  @override
+  List<Object?> get props => [oilEntry];
+}
+
+class UpdateOilEntryEvent extends GarageEvent {
+  final OilEntryEntity oilEntry;
+
+  const UpdateOilEntryEvent({required this.oilEntry});
+
+  @override
+  List<Object?> get props => [oilEntry];
+}
+
+class DeleteOilEntryEvent extends GarageEvent {
+  final String oilEntryId;
+
+  const DeleteOilEntryEvent({required this.oilEntryId});
+
+  @override
+  List<Object?> get props => [oilEntryId];
 }
 
 // Ивент сноса плашки расхода/ТО епта

@@ -14,7 +14,9 @@ import '../../bloc/garage_bloc.dart';
 import '../../bloc/garage_event.dart';
 import '../../bloc/garage_state.dart';
 import '../expenses_list/widgets/expense_tile.dart'; // Наш универсальный тайл с ПКМ епта
-import 'widgets/oil_monitor_card.dart'; // Вынесенный информер
+
+// Маслосервис уехал на отдельный экран (OilServicePage) — в сервисной книжке
+// остались только ремонт и ТО.
 
 class ServiceHistoryPage extends StatefulWidget {
   final String carId;
@@ -109,22 +111,6 @@ class _ServiceHistoryPageState extends State<ServiceHistoryPage> {
                       physics: const BouncingScrollPhysics(),
                       slivers: [
                         const SliverToBoxAdapter(child: SizedBox(height: 140)),
-
-                        // Наш изолированный масляный информер
-                        SliverPadding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: isDesktop
-                                ? MediaQuery.of(context).size.width * 0.2
-                                : 24,
-                            vertical: 10,
-                          ),
-                          sliver: SliverToBoxAdapter(
-                            child: OilMonitorCard(
-                              car: car,
-                              serviceRecords: serviceRecords,
-                            ),
-                          ),
-                        ),
 
                         if (serviceRecords.isEmpty)
                           const SliverFillRemaining(

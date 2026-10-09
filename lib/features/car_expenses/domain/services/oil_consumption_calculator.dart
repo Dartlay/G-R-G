@@ -1,19 +1,25 @@
 import 'dart:math' as math;
 
 import '../entities/expense_entity.dart';
+import '../entities/oil_entry_entity.dart';
 
-/// Одна точка долива масла: пробег одометра + сколько литров ушло.
+/// Одна точка масла: пробег одометра + сколько литров ушло.
 class OilTopUp {
   final double mileage;
   final double liters;
   final DateTime date;
   final String title;
 
+  /// Полная замена масла: с этой точки отсчёт жора начинается заново,
+  /// потому что залитые при замене литры — не угар.
+  final bool isBaseline;
+
   const OilTopUp({
     required this.mileage,
     required this.liters,
     required this.date,
     required this.title,
+    this.isBaseline = false,
   });
 }
 
@@ -58,6 +64,9 @@ class OilConsumptionReport {
   /// Сколько км проехали после последнего долива.
   final double kmSinceLastTopUp;
 
+  /// Сколько км проехали с последней полной замены (или с первой точки журнала).
+  final double kmSinceLastBaseline;
+
   final double? lastTopUpLiters;
   final DateTime? lastTopUpDate;
   final String? lastTopUpTitle;
@@ -71,6 +80,7 @@ class OilConsumptionReport {
     this.totalDistance = 0,
     this.topUpsCount = 0,
     this.kmSinceLastTopUp = 0,
+    this.kmSinceLastBaseline = 0,
     this.lastTopUpLiters,
     this.lastTopUpDate,
     this.lastTopUpTitle,
@@ -85,11 +95,12 @@ class OilConsumptionReport {
   bool get isTrendDown => (trendPercent ?? 0) < -5;
 }
 
-/// Считает реальный расход масла по записям ТО.
+/// Считает реальный расход масла по журналу масла и старым записям ТО.
 ///
 /// Логика классическая для автосервисов: между двумя доливами масло
 /// «угорело» ровно на столько литров, сколько долили на второй точке.
 /// Поэтому литры первой точки в расчёт не берутся — она лишь начало отсчёта.
+/// Ровно так же работает и полная замена масла: она открывает новый отрезок.
 class OilConsumptionCalculator {
   const OilConsumptionCalculator._();
 
@@ -99,40 +110,93 @@ class OilConsumptionCalculator {
   /// Выше этого расхода (л / 1000 км) — уже откровенный жор.
   static const double criticalThreshold = 1.0;
 
+  /// Собирает отчёт по двум источникам масла сразу: отдельный журнал
+  /// (`oilEntries`) и старые записи ТО с полем `oilLiters` — чтобы данные,
+  /// которые уже лежат в сервисной книжке, никуда не пропали.
   static OilConsumptionReport calculate({
-    required List<ExpenseEntity> serviceRecords,
+    List<ExpenseEntity> serviceRecords = const [],
+    List<OilEntryEntity> oilEntries = const [],
     required double currentMileage,
   }) {
-    // Берём только записи, где есть и пробег, и объём долитого масла.
-    final topUps =
-        serviceRecords
-            .where(
-              (e) =>
-                  e.mileage != null && e.oilLiters != null && e.oilLiters! > 0,
-            )
-            .map(
-              (e) => OilTopUp(
-                mileage: e.mileage!,
-                liters: e.oilLiters!,
-                date: e.date,
-                title: e.title,
-              ),
-            )
-            .toList()
-          ..sort((a, b) => a.mileage.compareTo(b.mileage));
+    // Берём только записи, где есть и пробег, и объём залитого масла.
+    final candidates = <OilTopUp>[
+      ...oilEntries
+          .where((e) => e.liters > 0)
+          .map(
+            (e) => OilTopUp(
+              mileage: e.mileage,
+              liters: e.liters,
+              date: e.date,
+              title: e.displayTitle,
+              isBaseline: e.isFullChange,
+            ),
+          ),
+      ...serviceRecords
+          .where(
+            (e) => e.mileage != null && e.oilLiters != null && e.oilLiters! > 0,
+          )
+          .map(
+            (e) => OilTopUp(
+              mileage: e.mileage!,
+              liters: e.oilLiters!,
+              date: e.date,
+              title: e.title,
+            ),
+          ),
+    ];
 
+    // Один и тот же долив, отмеченный и в ТО, и в журнале масла,
+    // не должен считаться дважды.
+    final seen = <String>{};
+    final topUps = <OilTopUp>[];
+    for (final candidate in candidates) {
+      if (seen.add('${candidate.mileage}|${candidate.liters}')) {
+        topUps.add(candidate);
+      }
+    }
+
+    return calculateFromTopUps(topUps: topUps, currentMileage: currentMileage);
+  }
+
+  /// Расчёт по уже собранным точкам.
+  ///
+  /// Каждая полная замена масла начинает новый отрезок истории: литры,
+  /// залитые при замене, — это не угар, а новая точка отсчёта. Внутри
+  /// отрезка работает правило автосервисов: литры первой точки не считаем.
+  static OilConsumptionReport calculateFromTopUps({
+    required List<OilTopUp> topUps,
+    required double currentMileage,
+  }) {
     if (topUps.isEmpty) {
       return const OilConsumptionReport(
         verdict: OilConsumptionVerdict.notEnoughData,
       );
     }
 
-    final last = topUps.last;
-    final current = topUps.length < 2 ? null : _windowConsumption(topUps);
-    // Предыдущее окно = все точки, кроме последнего долива.
-    final previous = topUps.length < 3
-        ? null
-        : _windowConsumption(topUps.sublist(0, topUps.length - 1));
+    final sorted = [...topUps]..sort((a, b) => a.mileage.compareTo(b.mileage));
+
+    // Режем историю на отрезки: каждый начинается с замены или с первой точки.
+    final segments = <List<OilTopUp>>[];
+    for (final topUp in sorted) {
+      if (segments.isEmpty || topUp.isBaseline) {
+        segments.add([topUp]);
+      } else {
+        segments.last.add(topUp);
+      }
+    }
+
+    final last = sorted.last;
+    final currentSegment = segments.last;
+    final current = _windowConsumption(currentSegment);
+    // Предыдущее окно: либо прошлый отрезок (если замены уже были),
+    // либо тот же отрезок без последней точки — как было раньше.
+    final previous = segments.length > 1
+        ? _windowConsumption(segments[segments.length - 2])
+        : (currentSegment.length > 2
+              ? _windowConsumption(
+                  currentSegment.sublist(0, currentSegment.length - 1),
+                )
+              : null);
 
     final verdict = current == null
         ? OilConsumptionVerdict.notEnoughData
@@ -152,10 +216,14 @@ class OilConsumptionCalculator {
       litersPer1000Km: current,
       previousLitersPer1000Km: previous,
       trendPercent: trendPercent,
-      totalLiters: topUps.fold(0.0, (sum, t) => sum + t.liters),
-      totalDistance: last.mileage - topUps.first.mileage,
-      topUpsCount: topUps.length,
+      totalLiters: sorted.fold(0.0, (sum, t) => sum + t.liters),
+      totalDistance: last.mileage - sorted.first.mileage,
+      topUpsCount: sorted.length,
       kmSinceLastTopUp: math.max(0.0, currentMileage - last.mileage),
+      kmSinceLastBaseline: math.max(
+        0.0,
+        currentMileage - currentSegment.first.mileage,
+      ),
       lastTopUpLiters: last.liters,
       lastTopUpDate: last.date,
       lastTopUpTitle: last.title,

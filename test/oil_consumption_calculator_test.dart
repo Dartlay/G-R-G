@@ -4,6 +4,7 @@
 // только доливы после неё, поделённые на пробег между крайними точками.
 
 import 'package:car_list/features/car_expenses/domain/entities/expense_entity.dart';
+import 'package:car_list/features/car_expenses/domain/entities/oil_entry_entity.dart';
 import 'package:car_list/features/car_expenses/domain/services/oil_consumption_calculator.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -23,6 +24,24 @@ ExpenseEntity _service({
     mileage: mileage,
     oilLiters: oilLiters,
     type: ExpenseType.service,
+  );
+}
+
+/// Запись журнала масла: замена (`isFullChange`) или долив.
+OilEntryEntity _oilEntry({
+  required String id,
+  required double mileage,
+  required double liters,
+  bool isFullChange = false,
+}) {
+  return OilEntryEntity(
+    id: id,
+    carId: 'car-1',
+    date: DateTime(2024, 2, int.parse(id)),
+    mileage: mileage,
+    liters: liters,
+    oilName: isFullChange ? 'Shell Helix Ultra 5W-40' : null,
+    isFullChange: isFullChange,
   );
 }
 
@@ -187,6 +206,73 @@ void main() {
 
       expect(report.kmSinceLastTopUp, 0);
       expect(report.lastTopUpDate, DateTime(2024, 1, 2));
+    });
+  });
+
+  group('OilConsumptionCalculator: журнал масла', () {
+    test('литры полной замены не считаются угаром', () {
+      final report = OilConsumptionCalculator.calculate(
+        oilEntries: [
+          _oilEntry(id: '1', mileage: 100000, liters: 4, isFullChange: true),
+          _oilEntry(id: '2', mileage: 105000, liters: 1),
+          _oilEntry(id: '3', mileage: 110000, liters: 1),
+        ],
+        currentMileage: 110000,
+      );
+
+      // 2 л на 10 000 км = 0.2 л / 1000 км, а не 6 л на 10 000 км.
+      expect(report.litersPer1000Km, closeTo(0.2, 0.0001));
+      expect(report.verdict, OilConsumptionVerdict.normal);
+      expect(report.topUpsCount, 3);
+      expect(report.totalLiters, closeTo(6, 0.0001));
+      expect(report.totalDistance, 10000);
+      expect(report.kmSinceLastBaseline, 10000);
+    });
+
+    test('новая замена открывает новое окно расчёта', () {
+      final report = OilConsumptionCalculator.calculate(
+        oilEntries: [
+          _oilEntry(id: '1', mileage: 100000, liters: 4, isFullChange: true),
+          _oilEntry(id: '2', mileage: 105000, liters: 1),
+          _oilEntry(id: '3', mileage: 110000, liters: 4, isFullChange: true),
+          _oilEntry(id: '4', mileage: 112000, liters: 0.4),
+        ],
+        currentMileage: 112000,
+      );
+
+      // Текущее окно: 0.4 л на 2000 км после замены = 0.2 л / 1000 км.
+      expect(report.litersPer1000Km, closeTo(0.2, 0.0001));
+      // Прошлое окно: 1 л на 5000 км = 0.2 л / 1000 км.
+      expect(report.previousLitersPer1000Km, closeTo(0.2, 0.0001));
+      expect(report.kmSinceLastBaseline, 2000);
+    });
+
+    test('одна и та же точка в ТО и в журнале не считается дважды', () {
+      final report = OilConsumptionCalculator.calculate(
+        oilEntries: [
+          _oilEntry(id: '1', mileage: 100000, liters: 4, isFullChange: true),
+          _oilEntry(id: '2', mileage: 110000, liters: 1),
+        ],
+        serviceRecords: [_service(id: '1', mileage: 110000, oilLiters: 1)],
+        currentMileage: 110000,
+      );
+
+      expect(report.topUpsCount, 2);
+      expect(report.litersPer1000Km, closeTo(0.1, 0.0001));
+    });
+
+    test('журнал масла работает и без старых записей ТО', () {
+      final report = OilConsumptionCalculator.calculate(
+        oilEntries: [
+          _oilEntry(id: '1', mileage: 200000, liters: 0.5),
+          _oilEntry(id: '2', mileage: 201000, liters: 0.5),
+        ],
+        currentMileage: 201000,
+      );
+
+      expect(report.verdict, OilConsumptionVerdict.normal);
+      expect(report.kmSinceLastTopUp, 0);
+      expect(report.lastTopUpTitle, 'Долив масла');
     });
   });
 }
