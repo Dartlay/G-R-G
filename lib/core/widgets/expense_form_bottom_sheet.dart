@@ -31,6 +31,7 @@ class _ExpenseFormBottomSheetState extends State<ExpenseFormBottomSheet> {
   final _costController = TextEditingController();
   final _mileageController = TextEditingController();
   final _descController = TextEditingController();
+  final _oilController = TextEditingController();
   late DateTime _selectedDate;
 
   @override
@@ -42,6 +43,12 @@ class _ExpenseFormBottomSheetState extends State<ExpenseFormBottomSheet> {
     _mileageController.text =
         widget.initialExpense?.mileage?.toInt().toString() ?? '';
     _descController.text = widget.initialExpense?.description ?? '';
+    final double? oilLiters = widget.initialExpense?.oilLiters;
+    _oilController.text = oilLiters == null
+        ? ''
+        : (oilLiters % 1 == 0
+              ? oilLiters.toInt().toString()
+              : oilLiters.toString());
   }
 
   @override
@@ -50,7 +57,15 @@ class _ExpenseFormBottomSheetState extends State<ExpenseFormBottomSheet> {
     _costController.dispose();
     _mileageController.dispose();
     _descController.dispose();
+    _oilController.dispose();
     super.dispose();
+  }
+
+  /// Пользователь может ввести «0,5» вместо «0.5» — поддерживаем оба варианта.
+  static double? _parseNumber(String raw) {
+    final String normalized = raw.trim().replaceAll(',', '.');
+    if (normalized.isEmpty) return null;
+    return double.tryParse(normalized);
   }
 
   @override
@@ -204,6 +219,18 @@ class _ExpenseFormBottomSheetState extends State<ExpenseFormBottomSheet> {
                 icon: Icons.payments_rounded,
               ),
 
+            // 🔥 Долив масла: именно из этих цифр считается реальный жор
+            // двигателя (л / 1000 км) на карточке маслосервиса.
+            if (isService) ...[
+              const SizedBox(height: 16),
+              AppTextField(
+                label: 'Долито масла (л) — пусто, если не доливал',
+                controller: _oilController,
+                keyboardType: TextInputType.number,
+                icon: Icons.opacity_rounded,
+              ),
+            ],
+
             const SizedBox(height: 16),
             AppTextField(
               label: 'Заметки / Описание',
@@ -225,7 +252,7 @@ class _ExpenseFormBottomSheetState extends State<ExpenseFormBottomSheet> {
                     return;
                   }
 
-                  final double? cost = double.tryParse(_costController.text);
+                  final double? cost = _parseNumber(_costController.text);
                   if (cost == null || cost <= 0) {
                     AppToast.show(
                       context,
@@ -233,6 +260,20 @@ class _ExpenseFormBottomSheetState extends State<ExpenseFormBottomSheet> {
                       isError: true,
                     );
                     return;
+                  }
+
+                  final double? oilLiters = isService
+                      ? _parseNumber(_oilController.text)
+                      : null;
+                  if (isService && _oilController.text.trim().isNotEmpty) {
+                    if (oilLiters == null || oilLiters <= 0) {
+                      AppToast.show(
+                        context,
+                        message: 'Литры масла должны быть больше нуля!',
+                        isError: true,
+                      );
+                      return;
+                    }
                   }
 
                   final expense = ExpenseEntity(
@@ -246,8 +287,9 @@ class _ExpenseFormBottomSheetState extends State<ExpenseFormBottomSheet> {
                     description: _descController.text.trim().isEmpty
                         ? null
                         : _descController.text.trim(),
-                    mileage: double.tryParse(_mileageController.text),
+                    mileage: _parseNumber(_mileageController.text),
                     type: widget.type,
+                    oilLiters: oilLiters,
                   );
                   widget.onSave(expense);
                 },

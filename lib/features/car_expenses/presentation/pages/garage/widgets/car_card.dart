@@ -1,4 +1,6 @@
 import 'package:car_list/core/theme/app_theme.dart';
+import 'package:car_list/core/widgets/app_confirm_dialog.dart';
+import 'package:car_list/core/widgets/app_toast.dart';
 import 'package:car_list/core/widgets/car_form_bottom_sheet.dart'; // Наша форма
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -135,7 +137,7 @@ class CarCard extends StatelessWidget {
     final RenderBox overlay =
         Overlay.of(context).context.findRenderObject() as RenderBox;
 
-    await showMenu(
+    final String? value = await showMenu<String>(
       context: context,
       position: RelativeRect.fromRect(
         position & const Size(40, 40),
@@ -174,13 +176,30 @@ class CarCard extends StatelessWidget {
           ),
         ),
       ],
-    ).then((value) {
-      if (!context.mounted) return;
-      if (value == 'edit') {
-        _openEditForm(context);
-      } else if (value == 'delete') {
-        BlocProvider.of<GarageBloc>(context).add(DeleteCarEvent(carId: car.id));
-      }
-    });
+    );
+
+    if (!context.mounted || value == null) return;
+    if (value == 'edit') {
+      _openEditForm(context);
+    } else if (value == 'delete') {
+      _confirmDeleteCar(context);
+    }
+  }
+
+  /// Удаляем авто только после подтверждения: вместе с ним улетят
+  /// все расходы и записи ТО по этой машине.
+  Future<void> _confirmDeleteCar(BuildContext context) async {
+    final bool confirmed = await AppConfirmDialog.show(
+      context,
+      title: 'Удалить автомобиль?',
+      message:
+          '«${car.brand} ${car.model}» уйдёт из гаража вместе со всеми '
+          'расходами и записями ТО. Отменить это будет нельзя.',
+    );
+
+    if (!confirmed || !context.mounted) return;
+
+    BlocProvider.of<GarageBloc>(context).add(DeleteCarEvent(carId: car.id));
+    AppToast.show(context, message: '${car.brand} ${car.model} удалена');
   }
 }

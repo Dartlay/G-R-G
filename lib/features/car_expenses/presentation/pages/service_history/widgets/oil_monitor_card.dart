@@ -10,6 +10,7 @@ import '../../../../domain/entities/car_entity.dart';
 import '../../../../domain/entities/expense_entity.dart';
 import '../../../bloc/garage_bloc.dart';
 import '../../../bloc/garage_event.dart';
+import 'oil_consumption_block.dart';
 
 class OilMonitorCard extends StatelessWidget {
   final CarEntity car;
@@ -132,6 +133,15 @@ class OilMonitorCard extends StatelessWidget {
                   ],
                 ),
               ],
+            ),
+
+            // 🔥 Вторая половина карточки: реальный жор масла по доливам
+            const SizedBox(height: 20),
+            const Divider(color: Colors.white10, height: 1),
+            const SizedBox(height: 20),
+            OilConsumptionBlock(
+              serviceRecords: serviceRecords,
+              currentMileage: car.currentMileage,
             ),
           ],
         ),

@@ -1,4 +1,6 @@
 import 'package:car_list/core/theme/app_theme.dart';
+import 'package:car_list/core/widgets/app_confirm_dialog.dart';
+import 'package:car_list/core/widgets/app_toast.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
@@ -85,19 +87,24 @@ class ExpenseTile extends StatelessWidget {
                         ),
                       ),
                       if (isService && expense.mileage != null) ...[
-                        Container(
-                          margin: const EdgeInsets.symmetric(horizontal: 6),
-                          width: 3,
-                          height: 3,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: AppColors.textSecondary.withValues(alpha: 0.3),
-                          ),
-                        ),
+                        const _MetaDot(),
                         Text(
                           '${expense.mileage!.toInt()} КМ',
                           style: TextStyle(
                             color: AppColors.mainPlum.withValues(alpha: 0.8),
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                            fontFamily: 'Courier',
+                          ),
+                        ),
+                      ],
+                      // 🔥 Сколько масла долито — сырьё для расчёта жора
+                      if (isService && expense.oilLiters != null) ...[
+                        const _MetaDot(),
+                        Text(
+                          '${_formatLiters(expense.oilLiters!)} Л МАСЛА',
+                          style: const TextStyle(
+                            color: AppColors.accentOrange,
                             fontSize: 11,
                             fontWeight: FontWeight.bold,
                             fontFamily: 'Courier',
@@ -118,10 +125,61 @@ class ExpenseTile extends StatelessWidget {
                 fontFamily: 'Courier',
               ),
             ),
+            // Явная кнопка действий: на телефоне ПКМ нет, а раньше именно
+            // из-за этого удалить запись было просто нечем.
+            PopupMenuButton<String>(
+              tooltip: 'Действия с записью',
+              color: AppColors.surfaceDark,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+              icon: Icon(
+                Icons.more_vert_rounded,
+                color: AppColors.textSecondary.withValues(alpha: 0.7),
+                size: 20,
+              ),
+              onSelected: (value) => _handleAction(context, value),
+              itemBuilder: (context) => _menuItems(),
+            ),
           ],
         ),
       ),
     );
+  }
+
+  /// Литры без хвостовых нулей: 0.50 -> 0.5, 1.00 -> 1.
+  static String _formatLiters(double value) {
+    final String fixed = value.toStringAsFixed(2);
+    return fixed.replaceFirst(RegExp(r'\.?0+$'), '');
+  }
+
+  List<PopupMenuEntry<String>> _menuItems() {
+    return const [
+      PopupMenuItem(
+        value: 'edit',
+        child: Row(
+          children: [
+            Icon(Icons.edit_rounded, color: AppColors.mainPlum, size: 18),
+            SizedBox(width: 8),
+            Text('Изменить'),
+          ],
+        ),
+      ),
+      PopupMenuItem(
+        value: 'delete',
+        child: Row(
+          children: [
+            Icon(
+              Icons.delete_forever_rounded,
+              color: Colors.redAccent,
+              size: 18,
+            ),
+            SizedBox(width: 8),
+            Text('Удалить', style: TextStyle(color: Colors.redAccent)),
+          ],
+        ),
+      ),
+    ];
   }
 
   // Маленькое выплывающее меню по клику ПКМ
@@ -129,50 +187,61 @@ class ExpenseTile extends StatelessWidget {
     final RenderBox overlay =
         Overlay.of(context).context.findRenderObject() as RenderBox;
 
-    await showMenu(
+    final String? value = await showMenu<String>(
       context: context,
       position: RelativeRect.fromRect(
         position & const Size(40, 40),
         Offset.zero & overlay.size,
       ),
-      items: [
-        const PopupMenuItem(
-          value: 'edit',
-          child: Row(
-            children: [
-              Icon(Icons.edit_rounded, color: AppColors.mainPlum, size: 18),
-              SizedBox(width: 8),
-              Text('Изменить'),
-            ],
-          ),
-        ),
-        const PopupMenuItem(
-          value: 'delete',
-          child: Row(
-            children: [
-              Icon(
-                Icons.delete_forever_rounded,
-                color: Colors.redAccent,
-                size: 18,
-              ),
-              SizedBox(width: 8),
-              Text('Удалить', style: TextStyle(color: Colors.redAccent)),
-            ],
-          ),
-        ),
-      ],
-    ).then((value) {
-      // Меню закрылось асинхронно — контекст плитки мог уже размонтироваться
-      // (например, экран расходов закрыли), поэтому сначала проверяем это.
-      if (!context.mounted) return;
-      if (value == 'edit') {
-        onEditRequested();
-      } else if (value == 'delete') {
-        // Кидаем ивент сноса плашки в Блок епта!
-        context.read<GarageBloc>().add(
-          DeleteExpenseEvent(expenseId: expense.id),
-        );
-      }
-    });
+      items: _menuItems(),
+    );
+
+    // Меню закрылось асинхронно — контекст плитки мог уже размонтироваться
+    // (например, экран расходов закрыли), поэтому сначала проверяем это.
+    if (!context.mounted || value == null) return;
+    _handleAction(context, value);
+  }
+
+  void _handleAction(BuildContext context, String value) {
+    if (value == 'edit') {
+      onEditRequested();
+    } else if (value == 'delete') {
+      _confirmAndDelete(context);
+    }
+  }
+
+  /// Снос записи только через подтверждение — случайный тап по меню больше
+  /// не уносит реальные данные в никуда.
+  Future<void> _confirmAndDelete(BuildContext context) async {
+    final bool confirmed = await AppConfirmDialog.show(
+      context,
+      title: 'Удалить запись?',
+      message:
+          '«${expense.title}» на ${expense.cost.toStringAsFixed(0)} BYN.\n'
+          'Восстановить её будет нельзя.',
+    );
+
+    if (!confirmed || !context.mounted) return;
+
+    context.read<GarageBloc>().add(DeleteExpenseEvent(expenseId: expense.id));
+    AppToast.show(context, message: 'Запись удалена');
+  }
+}
+
+/// Точка-разделитель в строке мета-данных записи.
+class _MetaDot extends StatelessWidget {
+  const _MetaDot();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 6),
+      width: 3,
+      height: 3,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: AppColors.textSecondary.withValues(alpha: 0.3),
+      ),
+    );
   }
 }
