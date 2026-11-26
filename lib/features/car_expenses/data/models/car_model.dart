@@ -12,9 +12,11 @@ class CarModel extends CarEntity {
     required super.oilResetMileage,
     super.imagePath,
     super.serviceBookPdfPath,
+    super.lastOilChangeDate,
   });
 
   factory CarModel.fromJson(Map<String, dynamic> json) {
+    final String? rawOilDate = json['lastOilChangeDate'] as String?;
     return CarModel(
       id: json['id'] as String,
       brand: json['brand'] as String,
@@ -26,6 +28,9 @@ class CarModel extends CarEntity {
       oilResetMileage: (json['oilResetMileage'] as num?)?.toDouble() ?? 0.0,
       imagePath: json['imagePath'] as String?,
       serviceBookPdfPath: json['serviceBookPdfPath'] as String?,
+      lastOilChangeDate: rawOilDate == null
+          ? null
+          : DateTime.tryParse(rawOilDate),
     );
   }
 
@@ -41,6 +46,7 @@ class CarModel extends CarEntity {
       'oilResetMileage': oilResetMileage,
       'imagePath': imagePath,
       'serviceBookPdfPath': serviceBookPdfPath,
+      'lastOilChangeDate': lastOilChangeDate?.toIso8601String(),
     };
   }
 
@@ -56,6 +62,7 @@ class CarModel extends CarEntity {
       oilResetMileage: entity.oilResetMileage,
       imagePath: entity.imagePath,
       serviceBookPdfPath: entity.serviceBookPdfPath,
+      lastOilChangeDate: entity.lastOilChangeDate,
     );
   }
 }

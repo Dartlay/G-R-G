@@ -4,25 +4,21 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../../../domain/entities/car_entity.dart';
 
-/// Карточка маслосервиса: регламент замены и остаток до следующей замены.
+/// Карточка маслосервиса: регламент замены, сколько проехали и сколько осталось.
 ///
-/// Раньше настройки прятались под ПКМ / долгий тап — теперь на своём экране
-/// есть явные кнопки «Регламент» и «Обнулить».
+/// Логика предельно простая: всё считается от одометра и точки последней
+/// замены. Никаких журналов доливов — поменял пробег, сразу увидел остаток.
 class OilIntervalCard extends StatelessWidget {
   final CarEntity car;
 
-  /// Пробег последней полной замены из журнала масла (если её отмечали).
-  final double? lastChangeMileage;
-
+  final VoidCallback onMarkOilChange;
   final VoidCallback onEditInterval;
-  final VoidCallback onResetCounter;
 
   const OilIntervalCard({
     super.key,
     required this.car,
+    required this.onMarkOilChange,
     required this.onEditInterval,
-    required this.onResetCounter,
-    this.lastChangeMileage,
   });
 
   @override
@@ -48,10 +44,10 @@ class OilIntervalCard extends StatelessWidget {
               : Icons.oil_barrel_rounded);
 
     final String percent = (progress * 100).toStringAsFixed(0);
-    final String progressLine = lastChangeMileage == null
-        ? 'Прогресс: $percent% • полных замен в журнале пока нет'
-        : 'Прогресс: $percent% • замена была на '
-              '${numberFormatter.format(lastChangeMileage)} км';
+    final String lastChangeLine = car.lastOilChangeDate == null
+        ? 'Последнюю замену ещё не отмечали'
+        : 'Залито ${DateFormat('dd.MM.yyyy').format(car.lastOilChangeDate!)} '
+              'на ${numberFormatter.format(car.oilResetMileage)} км';
 
     return AnimatedContainer(
       duration: const Duration(milliseconds: 300),
@@ -88,14 +84,13 @@ class OilIntervalCard extends StatelessWidget {
           ),
           const SizedBox(height: 14),
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Flexible(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Пройдено от сброса:',
+                      'Пройдено от замены:',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -167,7 +162,7 @@ class OilIntervalCard extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Text(
-            progressLine,
+            'Прогресс: $percent% • $lastChangeLine',
             style: TextStyle(
               color: AppColors.textSecondary.withValues(alpha: 0.6),
               fontSize: 11,
@@ -180,19 +175,19 @@ class OilIntervalCard extends StatelessWidget {
             children: [
               Expanded(
                 child: _ActionChip(
-                  label: 'РЕГЛАМЕНТ',
-                  icon: Icons.tune_rounded,
-                  color: AppColors.mainPlum,
-                  onTap: onEditInterval,
+                  label: 'МАСЛО ЗАЛИТО',
+                  icon: Icons.check_circle_outline_rounded,
+                  color: statusColor,
+                  onTap: onMarkOilChange,
                 ),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: _ActionChip(
-                  label: 'ОБНУЛИТЬ',
-                  icon: Icons.refresh_rounded,
-                  color: statusColor,
-                  onTap: onResetCounter,
+                  label: 'РЕГЛАМЕНТ',
+                  icon: Icons.tune_rounded,
+                  color: AppColors.mainPlum,
+                  onTap: onEditInterval,
                 ),
               ),
             ],

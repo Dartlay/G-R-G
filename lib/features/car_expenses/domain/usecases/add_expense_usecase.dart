@@ -8,7 +8,9 @@ class AddExpenseUseCase {
   AddExpenseUseCase(this._repository);
 
   Future<void> call(ExpenseEntity expense) async {
-    if (expense.cost <= 0) {
+    // Сумма у ТО/ремонта необязательна: важно, что именно сделали.
+    final double? cost = expense.cost;
+    if (cost != null && cost <= 0) {
       throw Exception("Сумма расхода должна быть больше нуля, епта!");
     }
     if (expense.title.trim().isEmpty) {

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:car_list/core/theme/app_theme.dart';
 import 'package:car_list/core/widgets/app_confirm_dialog.dart';
 import 'package:car_list/core/widgets/app_toast.dart';
@@ -8,14 +10,20 @@ import '../../../../domain/entities/expense_entity.dart';
 import '../../../bloc/garage_bloc.dart';
 import '../../../bloc/garage_event.dart';
 
+/// Строка списка расходов/ТО: превью фото, мета-данные и сумма.
+///
+/// Тап по строке открывает подробную карточку записи, ПКМ/долгий тап и меню
+/// «⋮» — те же действия, что и раньше.
 class ExpenseTile extends StatelessWidget {
   final ExpenseEntity expense;
   final VoidCallback onEditRequested;
+  final VoidCallback onDetailsRequested;
 
   const ExpenseTile({
     super.key,
     required this.expense,
     required this.onEditRequested,
+    required this.onDetailsRequested,
   });
 
   @override
@@ -29,132 +37,159 @@ class ExpenseTile extends StatelessWidget {
       onSecondaryTapDown: (details) =>
           _showContextMenu(context, details.globalPosition),
       onLongPress: onEditRequested,
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          color: AppColors.surfaceDark,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: colorTheme.withValues(alpha: 0.08)),
-        ),
-        child: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: colorTheme.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Icon(
-                isService ? Icons.build_rounded : Icons.shopping_bag_rounded,
+      child: InkWell(
+        onTap: onDetailsRequested,
+        borderRadius: BorderRadius.circular(20),
+        child: Container(
+          margin: const EdgeInsets.only(bottom: 12),
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: AppColors.surfaceDark,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: colorTheme.withValues(alpha: 0.08)),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _TileLeading(
+                imagePath: expense.imagePath,
                 color: colorTheme,
-                size: 22,
+                icon: isService
+                    ? Icons.build_rounded
+                    : Icons.shopping_bag_rounded,
               ),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    expense.title,
-                    style: const TextStyle(
-                      color: AppColors.textPrimary,
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  if (expense.description != null &&
-                      expense.description!.isNotEmpty) ...[
-                    const SizedBox(height: 2),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                     Text(
-                      expense.description!,
-                      style: TextStyle(
-                        color: AppColors.textSecondary.withValues(alpha: 0.7),
-                        fontSize: 13,
+                      expense.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: AppColors.textPrimary,
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
                       ),
+                    ),
+                    if (expense.description != null &&
+                        expense.description!.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        expense.description!,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: AppColors.textSecondary.withValues(alpha: 0.7),
+                          fontSize: 13,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 0,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          dateStr,
+                          style: TextStyle(
+                            color: AppColors.textSecondary.withValues(
+                              alpha: 0.4,
+                            ),
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        if (isService && expense.mileage != null) ...[
+                          const _MetaDot(),
+                          Text(
+                            '${expense.mileage!.toInt()} КМ',
+                            style: TextStyle(
+                              color: AppColors.mainPlum.withValues(alpha: 0.8),
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              fontFamily: 'Courier',
+                            ),
+                          ),
+                        ],
+                        if (expense.imagePath != null) ...[
+                          const _MetaDot(),
+                          const Icon(
+                            Icons.photo_camera_rounded,
+                            size: 12,
+                            color: AppColors.emerald,
+                          ),
+                        ],
+                      ],
                     ),
                   ],
-                  const SizedBox(height: 4),
-                  Row(
-                    children: [
-                      Text(
-                        dateStr,
-                        style: TextStyle(
-                          color: AppColors.textSecondary.withValues(alpha: 0.4),
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      if (isService && expense.mileage != null) ...[
-                        const _MetaDot(),
-                        Text(
-                          '${expense.mileage!.toInt()} КМ',
-                          style: TextStyle(
-                            color: AppColors.mainPlum.withValues(alpha: 0.8),
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                            fontFamily: 'Courier',
-                          ),
-                        ),
-                      ],
-                      // 🔥 Сколько масла долито — сырьё для расчёта жора
-                      if (isService && expense.oilLiters != null) ...[
-                        const _MetaDot(),
-                        Text(
-                          '${_formatLiters(expense.oilLiters!)} Л МАСЛА',
-                          style: const TextStyle(
-                            color: AppColors.accentOrange,
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                            fontFamily: 'Courier',
-                          ),
-                        ),
-                      ],
-                    ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    _amountLabel(expense, isService),
+                    style: TextStyle(
+                      color: expense.cost == null
+                          ? AppColors.textSecondary.withValues(alpha: 0.6)
+                          : AppColors.textPrimary,
+                      fontSize: expense.cost == null ? 10 : 16,
+                      fontWeight: FontWeight.w900,
+                      fontFamily: 'Courier',
+                    ),
+                  ),
+                  // Явная кнопка действий: на телефоне ПКМ нет, а раньше именно
+                  // из-за этого удалить запись было просто нечем.
+                  PopupMenuButton<String>(
+                    tooltip: 'Действия с записью',
+                    color: AppColors.surfaceDark,
+                    padding: EdgeInsets.zero,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    icon: Icon(
+                      Icons.more_vert_rounded,
+                      color: AppColors.textSecondary.withValues(alpha: 0.7),
+                      size: 20,
+                    ),
+                    onSelected: (value) => _handleAction(context, value),
+                    itemBuilder: (context) => _menuItems(),
                   ),
                 ],
               ),
-            ),
-            Text(
-              '${isService ? "" : "+ "}${expense.cost.toStringAsFixed(0)} BYN',
-              style: const TextStyle(
-                color: AppColors.textPrimary,
-                fontSize: 16,
-                fontWeight: FontWeight.w900,
-                fontFamily: 'Courier',
-              ),
-            ),
-            // Явная кнопка действий: на телефоне ПКМ нет, а раньше именно
-            // из-за этого удалить запись было просто нечем.
-            PopupMenuButton<String>(
-              tooltip: 'Действия с записью',
-              color: AppColors.surfaceDark,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
-              icon: Icon(
-                Icons.more_vert_rounded,
-                color: AppColors.textSecondary.withValues(alpha: 0.7),
-                size: 20,
-              ),
-              onSelected: (value) => _handleAction(context, value),
-              itemBuilder: (context) => _menuItems(),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
 
-  /// Литры без хвостовых нулей: 0.50 -> 0.5, 1.00 -> 1.
-  static String _formatLiters(double value) {
-    final String fixed = value.toStringAsFixed(2);
-    return fixed.replaceFirst(RegExp(r'\.?0+$'), '');
+  /// «Без суммы» — это не ноль, так и подписываем.
+  static String _amountLabel(ExpenseEntity expense, bool isService) {
+    final double? cost = expense.cost;
+    if (cost == null) return 'БЕЗ СУММЫ';
+    return '${isService ? "" : "+ "}${cost.toStringAsFixed(0)} BYN';
   }
 
   List<PopupMenuEntry<String>> _menuItems() {
     return const [
+      PopupMenuItem(
+        value: 'details',
+        child: Row(
+          children: [
+            Icon(
+              Icons.open_in_full_rounded,
+              color: AppColors.emerald,
+              size: 18,
+            ),
+            SizedBox(width: 8),
+            Text('Подробнее'),
+          ],
+        ),
+      ),
       PopupMenuItem(
         value: 'edit',
         child: Row(
@@ -203,10 +238,13 @@ class ExpenseTile extends StatelessWidget {
   }
 
   void _handleAction(BuildContext context, String value) {
-    if (value == 'edit') {
-      onEditRequested();
-    } else if (value == 'delete') {
-      _confirmAndDelete(context);
+    switch (value) {
+      case 'details':
+        onDetailsRequested();
+      case 'edit':
+        onEditRequested();
+      case 'delete':
+        _confirmAndDelete(context);
     }
   }
 
@@ -217,7 +255,7 @@ class ExpenseTile extends StatelessWidget {
       context,
       title: 'Удалить запись?',
       message:
-          '«${expense.title}» на ${expense.cost.toStringAsFixed(0)} BYN.\n'
+          '«${expense.title}» на ${_amountLabel(expense, expense.type == ExpenseType.service)}.\n'
           'Восстановить её будет нельзя.',
     );
 
@@ -225,6 +263,52 @@ class ExpenseTile extends StatelessWidget {
 
     context.read<GarageBloc>().add(DeleteExpenseEvent(expenseId: expense.id));
     AppToast.show(context, message: 'Запись удалена');
+  }
+}
+
+/// Квадрат слева: миниатюра фото, а без фото — иконка типа записи.
+class _TileLeading extends StatelessWidget {
+  final String? imagePath;
+  final Color color;
+  final IconData icon;
+
+  const _TileLeading({
+    required this.imagePath,
+    required this.color,
+    required this.icon,
+  });
+
+  static const double _size = 64;
+
+  @override
+  Widget build(BuildContext context) {
+    if (imagePath == null) {
+      return Container(
+        width: _size,
+        height: _size,
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.1),
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Icon(icon, color: color, size: 22),
+      );
+    }
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(14),
+      child: SizedBox(
+        width: _size,
+        height: _size,
+        child: Image.file(
+          File(imagePath!),
+          fit: BoxFit.cover,
+          errorBuilder: (context, error, stackTrace) => Container(
+            color: color.withValues(alpha: 0.1),
+            child: Icon(icon, color: color, size: 22),
+          ),
+        ),
+      ),
+    );
   }
 }
 

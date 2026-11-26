@@ -5,13 +5,12 @@ class ExpenseModel extends ExpenseEntity {
     required super.id,
     required super.carId,
     required super.date,
-    required super.cost,
+    super.cost,
     required super.title,
     super.description,
     super.mileage,
     required super.type,
     super.imagePath,
-    super.oilLiters,
   });
 
   factory ExpenseModel.fromJson(Map<String, dynamic> json) {
@@ -19,7 +18,8 @@ class ExpenseModel extends ExpenseEntity {
       id: json['id'] as String,
       carId: json['carId'] as String,
       date: DateTime.parse(json['date'] as String),
-      cost: (json['cost'] as num).toDouble(),
+      // Старые бэкапы всегда имели сумму, новые могут её не иметь.
+      cost: (json['cost'] as num?)?.toDouble(),
       title: json['title'] as String,
       description: json['description'] as String?,
       mileage: json['mileage'] != null
@@ -27,10 +27,6 @@ class ExpenseModel extends ExpenseEntity {
           : null,
       type: ExpenseType.values.byName(json['type'] as String),
       imagePath: json['imagePath'] as String?,
-      // Старые бэкапы этого поля не знают — читаем безопасно.
-      oilLiters: json['oilLiters'] != null
-          ? (json['oilLiters'] as num).toDouble()
-          : null,
     );
   }
 
@@ -45,7 +41,6 @@ class ExpenseModel extends ExpenseEntity {
       'mileage': mileage,
       'type': type.name,
       'imagePath': imagePath,
-      'oilLiters': oilLiters,
     };
   }
 
@@ -60,7 +55,6 @@ class ExpenseModel extends ExpenseEntity {
       mileage: entity.mileage,
       type: entity.type,
       imagePath: entity.imagePath,
-      oilLiters: entity.oilLiters,
     );
   }
 }

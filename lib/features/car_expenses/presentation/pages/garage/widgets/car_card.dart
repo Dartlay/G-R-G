@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:car_list/core/theme/app_theme.dart';
 import 'package:car_list/core/widgets/app_confirm_dialog.dart';
 import 'package:car_list/core/widgets/app_toast.dart';
@@ -18,6 +20,7 @@ class CarCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final numberFormatter = NumberFormat('#,##0', 'ru_RU');
+    final bool hasPhoto = car.imagePath != null;
 
     return GestureDetector(
       // ПКМ по карточке на маке открывает контекстное системное меню епта!
@@ -28,7 +31,6 @@ class CarCard extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(28),
         child: Container(
-          padding: const EdgeInsets.all(24),
           height: 180,
           decoration: BoxDecoration(
             color: AppColors.surfaceDark,
@@ -38,74 +40,109 @@ class CarCard extends StatelessWidget {
               width: 1.5,
             ),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          '${car.brand} ${car.model}',
-                          style: const TextStyle(
-                            color: AppColors.textPrimary,
-                            fontSize: 22,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: -0.5,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(27),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                // Фото машины на фоне: в гараже сразу видно, где чья тачка.
+                if (hasPhoto)
+                  Image.file(
+                    File(car.imagePath!),
+                    fit: BoxFit.cover,
+                    errorBuilder: (context, error, stackTrace) =>
+                        const SizedBox.shrink(),
+                  ),
+                if (hasPhoto)
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          AppColors.bgDark.withValues(alpha: 0.35),
+                          AppColors.bgDark.withValues(alpha: 0.92),
+                        ],
+                      ),
+                    ),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  '${car.brand} ${car.model}',
+                                  style: const TextStyle(
+                                    color: AppColors.textPrimary,
+                                    fontSize: 22,
+                                    fontWeight: FontWeight.w900,
+                                    letterSpacing: -0.5,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  '${car.year} год • ${car.engineVolume}L',
+                                  style: TextStyle(
+                                    color: AppColors.textSecondary.withValues(
+                                      alpha: 0.8,
+                                    ),
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          '${car.year} год • ${car.engineVolume}L',
-                          style: TextStyle(
-                            color: AppColors.textSecondary.withValues(alpha: 0.7),
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
+                          const SizedBox(width: 12),
+                          const Icon(
+                            Icons.bolt_rounded,
+                            color: AppColors.accentOrange,
+                            size: 28,
                           ),
-                        ),
-                      ],
-                    ),
+                        ],
+                      ),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(
+                            'ПРОБЕГ:',
+                            style: TextStyle(
+                              color: AppColors.textSecondary.withValues(
+                                alpha: 0.5,
+                              ),
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              letterSpacing: 0.5,
+                            ),
+                          ),
+                          Text(
+                            '${numberFormatter.format(car.currentMileage)} км',
+                            style: const TextStyle(
+                              color: AppColors.emerald,
+                              fontSize: 18,
+                              fontFamily: 'Courier',
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: 12),
-                  const Icon(
-                    Icons.bolt_rounded,
-                    color: AppColors.accentOrange,
-                    size: 28,
-                  ),
-                ],
-              ),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    'ПРОБЕГ:',
-                    style: TextStyle(
-                      color: AppColors.textSecondary.withValues(alpha: 0.5),
-                      fontSize: 11,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 0.5,
-                    ),
-                  ),
-                  Text(
-                    '${numberFormatter.format(car.currentMileage)} км',
-                    style: const TextStyle(
-                      color: AppColors.emerald,
-                      fontSize: 18,
-
-                      fontFamily: 'Courier',
-                    ),
-                  ),
-                ],
-              ),
-            ],
+                ),
+              ],
+            ),
           ),
         ),
       ),

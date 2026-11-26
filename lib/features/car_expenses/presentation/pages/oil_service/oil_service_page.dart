@@ -8,7 +8,7 @@ import 'package:car_list/core/widgets/app_confirm_dialog.dart';
 import 'package:car_list/core/widgets/app_flexible_appbar.dart';
 import 'package:car_list/core/widgets/app_text_field.dart';
 import 'package:car_list/core/widgets/app_toast.dart';
-import 'package:car_list/core/widgets/oil_entry_form_bottom_sheet.dart';
+import 'package:car_list/core/widgets/odometer_bottom_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -17,16 +17,12 @@ import '../../bloc/garage_bloc.dart';
 import '../../bloc/garage_event.dart';
 import '../../bloc/garage_state.dart';
 import '../../../domain/entities/car_entity.dart';
-import '../../../domain/entities/expense_entity.dart';
-import '../../../domain/entities/oil_entry_entity.dart';
-import 'widgets/oil_consumption_block.dart';
-import 'widgets/oil_entry_tile.dart';
 import 'widgets/oil_interval_card.dart';
 
-/// Экран маслосервиса: регламент замены плюс журнал «какое масло, сколько, когда».
+/// Экран маслосервиса: регламент замены и одна кнопка «Масло залито».
 ///
-/// Раньше масло жило внутри сервисной книжки и путалось с ремонтом, а настройки
-/// интервала прятались под ПКМ. Теперь у масла свой экран с явными кнопками.
+/// Журнал доливов, литры и расчёт жора убраны: слишком сложно для реального
+/// использования. Осталось «сколько проехал с замены / сколько осталось».
 class OilServicePage extends StatefulWidget {
   final String carId;
 
@@ -39,6 +35,7 @@ class OilServicePage extends StatefulWidget {
 class _OilServicePageState extends State<OilServicePage> {
   final ScrollController _scrollController = ScrollController();
   double _scrollOffset = 0.0;
+  final NumberFormat _numberFormatter = NumberFormat('#,##0', 'ru_RU');
 
   @override
   void initState() {
@@ -52,40 +49,6 @@ class _OilServicePageState extends State<OilServicePage> {
   void dispose() {
     _scrollController.dispose();
     super.dispose();
-  }
-
-  /// Форма записи: без записи — добавление, с записью — редактирование.
-  void _openOilEntryForm({
-    required CarEntity car,
-    required bool hasJournalEntries,
-    OilEntryEntity? oilEntry,
-  }) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (modalContext) => OilEntryFormBottomSheet(
-        carId: widget.carId,
-        currentMileage: car.currentMileage,
-        hasJournalEntries: hasJournalEntries,
-        initialEntry: oilEntry,
-        onSave: (newEntry) {
-          final bloc = context.read<GarageBloc>();
-          if (oilEntry == null) {
-            bloc.add(AddOilEntryEvent(oilEntry: newEntry));
-          } else {
-            bloc.add(UpdateOilEntryEvent(oilEntry: newEntry));
-          }
-          Navigator.pop(modalContext);
-          AppToast.show(
-            context,
-            message: oilEntry == null
-                ? 'Запись масла добавлена'
-                : 'Запись масла обновлена',
-          );
-        },
-      ),
-    );
   }
 
   /// Регламент замены масла в километрах.
@@ -188,42 +151,48 @@ class _OilServicePageState extends State<OilServicePage> {
     );
   }
 
-  /// Обнуление счётчика: если в журнале есть замена — считаем от неё.
-  Future<void> _confirmResetCounter(
-    CarEntity car,
-    double? lastChangeMileage,
-  ) async {
-    final numberFormatter = NumberFormat('#,##0', 'ru_RU');
-    final double resetFrom = lastChangeMileage ?? car.currentMileage;
-
+  /// Отметка «масло залито»: точка отсчёта переезжает на текущий пробег.
+  Future<void> _markOilChange(CarEntity car) async {
     final bool confirmed = await AppConfirmDialog.show(
       context,
-      title: 'Обнулить счётчик масла?',
+      title: 'Масло залито?',
       message:
-          'Отсчёт до следующей замены пойдёт с '
-          '${numberFormatter.format(resetFrom)} км.',
-      confirmText: 'ОБНУЛИТЬ',
-      icon: Icons.refresh_rounded,
+          'Счётчик замены обнулится на текущем пробеге '
+          '${_numberFormatter.format(car.currentMileage)} км и пойдёт '
+          'заново. Следующая замена — через '
+          '${_numberFormatter.format(car.oilInterval)} км.',
+      confirmText: 'ЗАЛИТО',
+      icon: Icons.check_circle_outline_rounded,
     );
 
     if (!confirmed || !mounted) return;
 
-    context.read<GarageBloc>().add(
-      UpdateCarOilIntervalEvent(
-        carId: car.id,
-        newInterval: car.oilInterval,
-        resetMileage: resetFrom,
+    context.read<GarageBloc>().add(MarkOilChangeEvent(carId: car.id));
+    AppToast.show(context, message: 'Масло залито, счётчик обнулён');
+  }
+
+  /// Правка одометра прямо с экрана масла: остаток пересчитается сразу.
+  void _openOdometerForm(CarEntity car) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (modalContext) => OdometerBottomSheet(
+        car: car,
+        onSave: (mileage) {
+          context.read<GarageBloc>().add(
+            SetCarMileageEvent(carId: car.id, mileage: mileage),
+          );
+          Navigator.pop(modalContext);
+          AppToast.show(context, message: 'Пробег обновлён');
+        },
       ),
     );
-    AppToast.show(context, message: 'Счётчик масла обнулён');
   }
 
   @override
   Widget build(BuildContext context) {
     final isDesktop = MediaQuery.of(context).size.width > 750;
-    final double horizontalPadding = isDesktop
-        ? MediaQuery.of(context).size.width * 0.2
-        : 24;
 
     return Scaffold(
       backgroundColor: AppColors.bgDark,
@@ -241,35 +210,6 @@ class _OilServicePageState extends State<OilServicePage> {
                 );
               }
 
-              // Журнал масла: свежие записи сверху.
-              final oilEntries =
-                  state.oilEntries
-                      .where((e) => e.carId == widget.carId)
-                      .toList()
-                    ..sort((a, b) {
-                      final int byDate = b.date.compareTo(a.date);
-                      return byDate != 0
-                          ? byDate
-                          : b.mileage.compareTo(a.mileage);
-                    });
-
-              // Старые доливы, записанные ещё в сервисной книжке.
-              final serviceRecords = state.allExpenses
-                  .where(
-                    (e) =>
-                        e.carId == widget.carId &&
-                        e.type == ExpenseType.service,
-                  )
-                  .toList();
-
-              double? lastChangeMileage;
-              for (final entry in oilEntries.where((e) => e.isFullChange)) {
-                if (lastChangeMileage == null ||
-                    entry.mileage > lastChangeMileage) {
-                  lastChangeMileage = entry.mileage;
-                }
-              }
-
               return Stack(
                 children: [
                   Positioned.fill(
@@ -278,97 +218,34 @@ class _OilServicePageState extends State<OilServicePage> {
                       physics: const BouncingScrollPhysics(),
                       slivers: [
                         const SliverToBoxAdapter(child: SizedBox(height: 140)),
-
-                        // 1. Регламент и остаток до следующей замены
                         SliverPadding(
                           padding: EdgeInsets.symmetric(
-                            horizontal: horizontalPadding,
-                            vertical: 10,
+                            horizontal: isDesktop
+                                ? MediaQuery.of(context).size.width * 0.2
+                                : 24,
                           ),
-                          sliver: SliverToBoxAdapter(
-                            child: OilIntervalCard(
-                              car: car,
-                              lastChangeMileage: lastChangeMileage,
-                              onEditInterval: () => _openIntervalForm(car),
-                              onResetCounter: () =>
-                                  _confirmResetCounter(car, lastChangeMileage),
-                            ),
+                          sliver: SliverList(
+                            delegate: SliverChildListDelegate([
+                              OilIntervalCard(
+                                car: car,
+                                onMarkOilChange: () => _markOilChange(car),
+                                onEditInterval: () => _openIntervalForm(car),
+                              ),
+                              const SizedBox(height: 16),
+                              _OdometerPanel(
+                                car: car,
+                                numberFormatter: _numberFormatter,
+                                onEdit: () => _openOdometerForm(car),
+                              ),
+                              const SizedBox(height: 16),
+                              const _HowItWorks(),
+                              const SizedBox(height: 120),
+                            ]),
                           ),
                         ),
-
-                        // 2. Реальный жор мотора по записям журнала
-                        SliverPadding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: horizontalPadding,
-                            vertical: 10,
-                          ),
-                          sliver: SliverToBoxAdapter(
-                            child: _PanelBox(
-                              child: OilConsumptionBlock(
-                                serviceRecords: serviceRecords,
-                                oilEntries: oilEntries,
-                                currentMileage: car.currentMileage,
-                              ),
-                            ),
-                          ),
-                        ),
-
-                        // 3. Журнал масла
-                        SliverPadding(
-                          padding: EdgeInsets.fromLTRB(
-                            horizontalPadding,
-                            10,
-                            horizontalPadding,
-                            12,
-                          ),
-                          sliver: const SliverToBoxAdapter(
-                            child: Text(
-                              'ЖУРНАЛ МАСЛА',
-                              style: TextStyle(
-                                color: AppColors.textSecondary,
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
-                                letterSpacing: 1.0,
-                              ),
-                            ),
-                          ),
-                        ),
-
-                        if (oilEntries.isEmpty)
-                          SliverPadding(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: horizontalPadding,
-                            ),
-                            sliver: const SliverToBoxAdapter(
-                              child: _EmptyJournal(),
-                            ),
-                          )
-                        else
-                          SliverPadding(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: horizontalPadding,
-                            ),
-                            sliver: SliverList(
-                              delegate: SliverChildBuilderDelegate(
-                                (context, index) => OilEntryTile(
-                                  entry: oilEntries[index],
-                                  onEditRequested: () => _openOilEntryForm(
-                                    car: car,
-                                    hasJournalEntries: true,
-                                    oilEntry: oilEntries[index],
-                                  ),
-                                ),
-                                childCount: oilEntries.length,
-                              ),
-                            ),
-                          ),
-
-                        const SliverToBoxAdapter(child: SizedBox(height: 120)),
                       ],
                     ),
                   ),
-
-                  // 4. Отцентрованный АппБар
                   Positioned(
                     top: 0,
                     left: 0,
@@ -409,73 +286,144 @@ class _OilServicePageState extends State<OilServicePage> {
           },
         ),
       ),
-      floatingActionButton: AppButton(
-        text: 'Залить масло',
-        icon: Icons.oil_barrel_rounded,
-        onPressed: () {
-          final state = context.read<GarageBloc>().state;
-          if (state is! GarageLoaded) return;
-          final car = state.cars.where((c) => c.id == widget.carId).firstOrNull;
-          if (car == null) return;
-
-          final bool hasJournalEntries = state.oilEntries.any(
-            (e) => e.carId == widget.carId,
-          );
-          _openOilEntryForm(car: car, hasJournalEntries: hasJournalEntries);
-        },
-      ),
     );
   }
 }
 
-/// Карточная подложка под блок расхода масла.
-class _PanelBox extends StatelessWidget {
-  final Widget child;
+/// Плашка одометра: меняешь пробег — сразу меняется «осталось проехать».
+class _OdometerPanel extends StatelessWidget {
+  final CarEntity car;
+  final NumberFormat numberFormatter;
+  final VoidCallback onEdit;
 
-  const _PanelBox({required this.child});
+  const _OdometerPanel({
+    required this.car,
+    required this.numberFormatter,
+    required this.onEdit,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: AppColors.surfaceDark,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(
-          color: AppColors.mainPlum.withValues(alpha: 0.15),
-          width: 1.5,
+    return InkWell(
+      onTap: onEdit,
+      borderRadius: BorderRadius.circular(20),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+        decoration: BoxDecoration(
+          color: AppColors.surfaceDark,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: AppColors.emerald.withValues(alpha: 0.15),
+            width: 1.5,
+          ),
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.speed_rounded, color: AppColors.emerald, size: 22),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'ТЕКУЩИЙ ПРОБЕГ',
+                    style: TextStyle(
+                      color: AppColors.textSecondary.withValues(alpha: 0.6),
+                      fontSize: 10,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 0.5,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${numberFormatter.format(car.currentMileage)} км',
+                    style: const TextStyle(
+                      color: AppColors.textPrimary,
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      fontFamily: 'Courier',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Icon(
+              Icons.edit_rounded,
+              color: AppColors.textSecondary.withValues(alpha: 0.6),
+              size: 18,
+            ),
+          ],
         ),
       ),
-      child: child,
     );
   }
 }
 
-/// Пустой журнал: объясняем, что делать дальше.
-class _EmptyJournal extends StatelessWidget {
-  const _EmptyJournal();
+/// Короткая инструкция: без журналов и литров.
+class _HowItWorks extends StatelessWidget {
+  const _HowItWorks();
+
+  static const List<String> _steps = [
+    'Поменял масло — нажми «МАСЛО ЗАЛИТО».',
+    'Счётчик замены обнулится на текущем пробеге.',
+    'Дальше «осталось проехать» считается сам: обнови пробег.',
+  ];
 
   @override
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: AppColors.surfaceDark,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color: AppColors.accentOrange.withValues(alpha: 0.15),
+          color: AppColors.mainPlum.withValues(alpha: 0.15),
+          width: 1.5,
         ),
       ),
-      child: Text(
-        'Журнал масла пуст.\nОтметь полную замену или долив — какое масло, '
-        'сколько литров и на каком пробеге.',
-        textAlign: TextAlign.center,
-        style: TextStyle(
-          color: AppColors.textSecondary.withValues(alpha: 0.8),
-          fontSize: 14,
-          height: 1.35,
-        ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'КАК ЭТО РАБОТАЕТ',
+            style: TextStyle(
+              color: AppColors.textSecondary.withValues(alpha: 0.6),
+              fontSize: 10,
+              fontWeight: FontWeight.bold,
+              letterSpacing: 0.5,
+            ),
+          ),
+          const SizedBox(height: 12),
+          ..._steps.map(
+            (step) => Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.only(top: 5, right: 8),
+                    child: Icon(
+                      Icons.circle,
+                      size: 6,
+                      color: AppColors.mainPlum,
+                    ),
+                  ),
+                  Expanded(
+                    child: Text(
+                      step,
+                      style: TextStyle(
+                        color: AppColors.textSecondary.withValues(alpha: 0.85),
+                        fontSize: 13,
+                        height: 1.35,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

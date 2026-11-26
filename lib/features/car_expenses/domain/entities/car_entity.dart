@@ -7,9 +7,13 @@ class CarEntity {
   final double currentMileage;
   final double oilInterval;
   final double
-  oilResetMileage; // 🔥 Пробег автомобиля на момент последнего обнуления масла
+  oilResetMileage; // 🔥 Пробег автомобиля на момент последней замены масла
   final String? imagePath;
   final String? serviceBookPdfPath;
+
+  /// Когда масло меняли последний раз. Нужен, чтобы на экране маслосервиса
+  /// было видно не только «когда по пробегу», но и «когда по календарю».
+  final DateTime? lastOilChangeDate;
 
   const CarEntity({
     required this.id,
@@ -22,5 +26,6 @@ class CarEntity {
     this.oilResetMileage = 0.0, // По дефолту ноль епта
     this.imagePath,
     this.serviceBookPdfPath,
+    this.lastOilChangeDate,
   });
 }

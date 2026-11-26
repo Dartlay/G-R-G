@@ -3,6 +3,7 @@ import 'package:car_list/core/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'app_button.dart';
+import 'app_photo_field.dart';
 import 'app_text_field.dart';
 import 'app_toast.dart';
 import '../../features/car_expenses/domain/entities/expense_entity.dart';
@@ -31,24 +32,24 @@ class _ExpenseFormBottomSheetState extends State<ExpenseFormBottomSheet> {
   final _costController = TextEditingController();
   final _mileageController = TextEditingController();
   final _descController = TextEditingController();
-  final _oilController = TextEditingController();
   late DateTime _selectedDate;
+
+  /// Фото чека / запчасти / записи ТО.
+  String? _imagePath;
 
   @override
   void initState() {
     super.initState();
     _selectedDate = widget.initialExpense?.date ?? DateTime.now();
     _titleController.text = widget.initialExpense?.title ?? '';
-    _costController.text = widget.initialExpense?.cost.toString() ?? '';
+    final double? cost = widget.initialExpense?.cost;
+    _costController.text = cost == null
+        ? ''
+        : (cost % 1 == 0 ? cost.toInt().toString() : cost.toString());
     _mileageController.text =
         widget.initialExpense?.mileage?.toInt().toString() ?? '';
     _descController.text = widget.initialExpense?.description ?? '';
-    final double? oilLiters = widget.initialExpense?.oilLiters;
-    _oilController.text = oilLiters == null
-        ? ''
-        : (oilLiters % 1 == 0
-              ? oilLiters.toInt().toString()
-              : oilLiters.toString());
+    _imagePath = widget.initialExpense?.imagePath;
   }
 
   @override
@@ -57,7 +58,6 @@ class _ExpenseFormBottomSheetState extends State<ExpenseFormBottomSheet> {
     _costController.dispose();
     _mileageController.dispose();
     _descController.dispose();
-    _oilController.dispose();
     super.dispose();
   }
 
@@ -86,7 +86,10 @@ class _ExpenseFormBottomSheetState extends State<ExpenseFormBottomSheet> {
           color: AppColors.bgDark.withValues(alpha: 0.85),
           borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
           border: Border(
-            top: BorderSide(color: colorAccent.withValues(alpha: 0.2), width: 1.5),
+            top: BorderSide(
+              color: colorAccent.withValues(alpha: 0.2),
+              width: 1.5,
+            ),
           ),
         ),
         child: Column(
@@ -194,7 +197,7 @@ class _ExpenseFormBottomSheetState extends State<ExpenseFormBottomSheet> {
                 children: [
                   Expanded(
                     child: AppTextField(
-                      label: 'Стоимость (BYN)',
+                      label: 'Стоимость (BYN) — необяз.',
                       controller: _costController,
                       keyboardType: TextInputType.number,
                       icon: Icons.payments_rounded,
@@ -219,15 +222,15 @@ class _ExpenseFormBottomSheetState extends State<ExpenseFormBottomSheet> {
                 icon: Icons.payments_rounded,
               ),
 
-            // 🔥 Долив масла: именно из этих цифр считается реальный жор
-            // двигателя (л / 1000 км) на карточке маслосервиса.
             if (isService) ...[
-              const SizedBox(height: 16),
-              AppTextField(
-                label: 'Долито масла (л) — пусто, если не доливал',
-                controller: _oilController,
-                keyboardType: TextInputType.number,
-                icon: Icons.opacity_rounded,
+              const SizedBox(height: 8),
+              Text(
+                'Сумму ТО можно не писать — запись всё равно попадёт в историю.',
+                style: TextStyle(
+                  color: AppColors.textSecondary.withValues(alpha: 0.6),
+                  fontSize: 11,
+                  height: 1.3,
+                ),
               ),
             ],
 
@@ -236,6 +239,12 @@ class _ExpenseFormBottomSheetState extends State<ExpenseFormBottomSheet> {
               label: 'Заметки / Описание',
               controller: _descController,
               icon: Icons.notes_rounded,
+            ),
+            const SizedBox(height: 16),
+            AppPhotoField(
+              label: isService ? 'Фото чека / детали' : 'Фото чека',
+              imagePath: _imagePath,
+              onChanged: (path) => setState(() => _imagePath = path),
             ),
             const SizedBox(height: 32),
             SizedBox(
@@ -252,28 +261,18 @@ class _ExpenseFormBottomSheetState extends State<ExpenseFormBottomSheet> {
                     return;
                   }
 
-                  final double? cost = _parseNumber(_costController.text);
-                  if (cost == null || cost <= 0) {
+                  final String costRaw = _costController.text.trim();
+                  final double? cost = costRaw.isEmpty
+                      ? null
+                      : _parseNumber(costRaw);
+                  // Сумма необязательна, но если её начали вводить — она должна быть числом.
+                  if (costRaw.isNotEmpty && (cost == null || cost <= 0)) {
                     AppToast.show(
                       context,
-                      message: 'Сумма должна быть больше нуля!',
+                      message: 'Сумма должна быть числом больше нуля!',
                       isError: true,
                     );
                     return;
-                  }
-
-                  final double? oilLiters = isService
-                      ? _parseNumber(_oilController.text)
-                      : null;
-                  if (isService && _oilController.text.trim().isNotEmpty) {
-                    if (oilLiters == null || oilLiters <= 0) {
-                      AppToast.show(
-                        context,
-                        message: 'Литры масла должны быть больше нуля!',
-                        isError: true,
-                      );
-                      return;
-                    }
                   }
 
                   final expense = ExpenseEntity(
@@ -289,7 +288,7 @@ class _ExpenseFormBottomSheetState extends State<ExpenseFormBottomSheet> {
                         : _descController.text.trim(),
                     mileage: _parseNumber(_mileageController.text),
                     type: widget.type,
-                    oilLiters: oilLiters,
+                    imagePath: _imagePath,
                   );
                   widget.onSave(expense);
                 },

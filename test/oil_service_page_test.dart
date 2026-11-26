@@ -1,11 +1,9 @@
-// Тесты экрана маслосервиса: регламент, расчёт жора, журнал и пустой стейт.
+// Тесты экрана маслосервиса: регламент, остаток и обнуление счётчика.
 
 import 'package:car_list/features/car_expenses/data/datasources/garage_local_data_source.dart';
 import 'package:car_list/features/car_expenses/data/models/car_model.dart';
-import 'package:car_list/features/car_expenses/data/models/oil_entry_model.dart';
 import 'package:car_list/features/car_expenses/data/repositories/garage_repository_impl.dart';
 import 'package:car_list/features/car_expenses/domain/entities/car_entity.dart';
-import 'package:car_list/features/car_expenses/domain/entities/oil_entry_entity.dart';
 import 'package:car_list/features/car_expenses/domain/usecases/add_expense_usecase.dart';
 import 'package:car_list/features/car_expenses/presentation/bloc/garage_bloc.dart';
 import 'package:car_list/features/car_expenses/presentation/bloc/garage_event.dart';
@@ -14,6 +12,7 @@ import 'package:car_list/features/car_expenses/presentation/pages/oil_service/oi
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/intl.dart';
 
 class _FakeGarageLocalDataSource implements GarageLocalDataSource {
   Map<String, dynamic> data;
@@ -29,56 +28,30 @@ class _FakeGarageLocalDataSource implements GarageLocalDataSource {
   }
 }
 
-CarEntity _car() => const CarEntity(
-  id: 'c1',
-  brand: 'Audi',
-  model: 'A4',
-  year: 2015,
-  engineVolume: 2.0,
-  currentMileage: 115000,
-  oilInterval: 10000,
-  oilResetMileage: 100000,
-);
+/// NumberFormat ru_RU разделяет тысячи неразрывным пробелом — сравниваем
+/// через тот же формат, иначе тесты ловят разницу в символах.
+String _km(double value) => NumberFormat('#,##0', 'ru_RU').format(value);
 
-OilEntryEntity _oilEntry({
-  required String id,
-  required double mileage,
-  required double liters,
-  bool isFullChange = false,
-  String? oilName,
-}) => OilEntryEntity(
-  id: id,
-  carId: 'c1',
-  date: DateTime(2024, int.parse(id), 1),
-  mileage: mileage,
-  liters: liters,
-  oilName: oilName,
-  isFullChange: isFullChange,
-);
+CarEntity _car({double mileage = 115000, DateTime? lastOilChangeDate}) =>
+    CarEntity(
+      id: 'c1',
+      brand: 'Audi',
+      model: 'A4',
+      year: 2015,
+      engineVolume: 2.0,
+      currentMileage: mileage,
+      oilInterval: 10000,
+      oilResetMileage: 105000,
+      lastOilChangeDate: lastOilChangeDate,
+    );
 
-Map<String, dynamic> _storage({bool withOil = true}) => {
-  'cars': [CarModel.fromEntity(_car()).toJson()],
-  'expenses': <dynamic>[],
-  'oilEntries': withOil
-      ? [
-          OilEntryModel.fromEntity(
-            _oilEntry(
-              id: '5',
-              mileage: 100000,
-              liters: 4,
-              isFullChange: true,
-              oilName: 'Shell Helix Ultra 5W-40',
-            ),
-          ).toJson(),
-          OilEntryModel.fromEntity(
-            _oilEntry(id: '6', mileage: 110000, liters: 0.6),
-          ).toJson(),
-        ]
-      : <dynamic>[],
-};
-
-Future<GarageBloc> _loadBloc(Map<String, dynamic> storage) async {
-  final ds = _FakeGarageLocalDataSource(storage);
+Future<GarageBloc> _loadBloc({DateTime? lastOilChangeDate}) async {
+  final ds = _FakeGarageLocalDataSource({
+    'cars': [
+      CarModel.fromEntity(_car(lastOilChangeDate: lastOilChangeDate)).toJson(),
+    ],
+    'expenses': <dynamic>[],
+  });
   final repo = GarageRepositoryImpl(localDataSource: ds);
   final bloc = GarageBloc(
     repository: repo,
@@ -89,8 +62,7 @@ Future<GarageBloc> _loadBloc(Map<String, dynamic> storage) async {
   return bloc;
 }
 
-/// Экран длинный: на дефолтных 800x600 нижние блоки не строятся, и тест
-/// просто не найдёт текст пустого журнала.
+/// Экран длинный: на дефолтных 800x600 нижние блоки не строятся.
 void _useTallSurface(WidgetTester tester) {
   tester.view.physicalSize = const Size(420, 1400);
   tester.view.devicePixelRatio = 1.0;
@@ -119,61 +91,82 @@ Future<void> _pumpPage(
 }
 
 void main() {
-  testWidgets('показывает регламент, реальный жор и журнал масла', (
+  testWidgets('показывает регламент, пробег и остаток до замены', (
     tester,
   ) async {
     _useTallSurface(tester);
 
-    final bloc = await _loadBloc(_storage());
+    final bloc = await _loadBloc(lastOilChangeDate: DateTime(2025, 4, 12));
     addTearDown(bloc.close);
 
     await _pumpPage(tester, bloc, 'c1');
 
     expect(find.textContaining('МАСЛОСЕРВИС: ИНТЕРВАЛ'), findsOneWidget);
-    expect(find.text('ЖУРНАЛ МАСЛА'), findsOneWidget);
-    expect(find.text('Shell Helix Ultra 5W-40'), findsOneWidget);
-    expect(find.text('ЗАМЕНА'), findsOneWidget);
-    expect(find.text('ДОЛИВ'), findsOneWidget);
-    // 0.6 л на 10 000 км после замены = 0.06 л / 1000 км.
-    expect(find.text('0.06'), findsOneWidget);
-    expect(find.text('Залить масло'), findsOneWidget);
+    // Пробег 115 000 при замене на 105 000: прошли 10 000, осталось 0.
+    expect(find.text('${_km(10000)} км'), findsWidgets);
+    expect(find.text('0 КМ'), findsOneWidget);
+    expect(find.textContaining('Залито 12.04.2025'), findsOneWidget);
+    expect(find.text('ТЕКУЩИЙ ПРОБЕГ'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('пустой журнал объясняет, что делать', (tester) async {
+  testWidgets('смена пробега пересчитывает «осталось проехать»', (
+    tester,
+  ) async {
     _useTallSurface(tester);
-    final bloc = await _loadBloc(_storage(withOil: false));
+
+    final bloc = await _loadBloc();
+    addTearDown(bloc.close);
+
+    await _pumpPage(tester, bloc, 'c1');
+    expect(find.text('0 КМ'), findsOneWidget);
+
+    // Откатили одометр назад — остаток обязан вырасти.
+    bloc.add(const SetCarMileageEvent(carId: 'c1', mileage: 110000));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(find.text('${_km(5000)} КМ'), findsOneWidget);
+    expect(find.text('0 КМ'), findsNothing);
+  });
+
+  testWidgets('«Масло залито» обнуляет счётчик на текущем пробеге', (
+    tester,
+  ) async {
+    _useTallSurface(tester);
+
+    final bloc = await _loadBloc();
     addTearDown(bloc.close);
 
     await _pumpPage(tester, bloc, 'c1');
 
-    expect(find.textContaining('Журнал масла пуст'), findsOneWidget);
-    expect(find.textContaining('Записей масла пока нет'), findsOneWidget);
-    expect(find.text('МАЛО ДАННЫХ'), findsOneWidget);
+    // Фон экрана анимирован бесконечно, поэтому pumpAndSettle нельзя.
+    await tester.tap(find.text('МАСЛО ЗАЛИТО'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Масло залито?'), findsOneWidget);
+
+    await tester.tap(find.text('ЗАЛИТО'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    final CarEntity car = (bloc.state as GarageLoaded).cars.single;
+    expect(car.oilResetMileage, 115000);
+    expect(car.lastOilChangeDate, isNotNull);
+    expect(find.text('${_km(10000)} КМ'), findsOneWidget);
+
+    // Догоняем таймер тоста «Масло залито, счётчик обнулён».
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 500));
   });
 
   testWidgets('для неизвестной машины показывает заглушку', (tester) async {
-    final bloc = await _loadBloc(_storage());
+    final bloc = await _loadBloc();
     addTearDown(bloc.close);
 
     await _pumpPage(tester, bloc, 'нет-такой');
 
     expect(find.text('Автомобиль не найден в системе'), findsOneWidget);
-  });
-
-  testWidgets('кнопка «Залить масло» открывает форму записи', (tester) async {
-    _useTallSurface(tester);
-    final bloc = await _loadBloc(_storage());
-    addTearDown(bloc.close);
-
-    await _pumpPage(tester, bloc, 'c1');
-
-    await tester.tap(find.text('Залить масло'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-
-    expect(find.text('НОВАЯ ЗАПИСЬ МАСЛА'), findsOneWidget);
-    // Журнал не пуст — форма сразу предлагает долив.
-    expect(find.text('ДОЛИВ'), findsWidgets);
   });
 }

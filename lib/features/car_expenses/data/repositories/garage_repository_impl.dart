@@ -2,11 +2,9 @@ import 'dart:convert';
 import 'package:car_list/features/car_expenses/domain/repositories/garage_repository.dart';
 import '../../domain/entities/car_entity.dart';
 import '../../domain/entities/expense_entity.dart';
-import '../../domain/entities/oil_entry_entity.dart';
 import '../datasources/garage_local_data_source.dart';
 import '../models/car_model.dart';
 import '../models/expense_model.dart';
-import '../models/oil_entry_model.dart';
 
 class GarageRepositoryImpl implements GarageRepository {
   final GarageLocalDataSource localDataSource;
@@ -136,63 +134,10 @@ class GarageRepositoryImpl implements GarageRepository {
         .toList();
     data['expenses'] = filteredExpenses.map((e) => e.toJson()).toList();
 
-    // Журнал масла уходит вместе с машиной, иначе в бэкапе остаются сироты.
-    final List<dynamic> oilEntriesJson = data['oilEntries'] ?? [];
-    final List<OilEntryModel> currentOilEntries = oilEntriesJson
-        .map((json) => OilEntryModel.fromJson(json))
-        .toList();
-    final filteredOilEntries = currentOilEntries
-        .where((o) => o.carId.toString().trim() != carId.toString().trim())
-        .toList();
-    data['oilEntries'] = filteredOilEntries.map((e) => e.toJson()).toList();
+    // Журнал масла старого формата больше не используется — вычищаем ключ,
+    // чтобы он не тянулся в новых бэкапах.
+    data.remove('oilEntries');
 
-    await localDataSource.saveGarageData(data);
-  }
-
-  @override
-  Future<List<OilEntryEntity>> getOilEntries() async {
-    final data = await localDataSource.loadGarageData();
-    final List<dynamic> oilEntriesJson = data['oilEntries'] ?? [];
-    return oilEntriesJson.map((json) => OilEntryModel.fromJson(json)).toList();
-  }
-
-  @override
-  Future<void> saveOilEntry(OilEntryEntity oilEntry) async {
-    final data = await localDataSource.loadGarageData();
-    final List<dynamic> oilEntriesJson = data['oilEntries'] ?? [];
-
-    final List<OilEntryModel> currentModels = oilEntriesJson
-        .map((json) => OilEntryModel.fromJson(json))
-        .toList();
-    final newModel = OilEntryModel.fromEntity(oilEntry);
-
-    final int existingIndex = currentModels.indexWhere(
-      (element) => element.id.toString().trim() == oilEntry.id.trim(),
-    );
-
-    if (existingIndex != -1) {
-      currentModels[existingIndex] = newModel;
-    } else {
-      currentModels.add(newModel);
-    }
-
-    data['oilEntries'] = currentModels.map((e) => e.toJson()).toList();
-    await localDataSource.saveGarageData(data);
-  }
-
-  @override
-  Future<void> deleteOilEntry(String oilEntryId) async {
-    final data = await localDataSource.loadGarageData();
-    final List<dynamic> oilEntriesJson = data['oilEntries'] ?? [];
-
-    final List<OilEntryModel> currentModels = oilEntriesJson
-        .map((json) => OilEntryModel.fromJson(json))
-        .toList();
-    final filteredModels = currentModels
-        .where((element) => element.id.toString().trim() != oilEntryId.trim())
-        .toList();
-
-    data['oilEntries'] = filteredModels.map((e) => e.toJson()).toList();
     await localDataSource.saveGarageData(data);
   }
 

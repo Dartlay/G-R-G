@@ -4,7 +4,6 @@ import '../../domain/usecases/add_expense_usecase.dart';
 import 'garage_event.dart';
 import 'garage_state.dart';
 import '../../domain/entities/car_entity.dart';
-import '../../domain/entities/oil_entry_entity.dart';
 
 class GarageBloc extends Bloc<GarageEvent, GarageState> {
   final GarageRepository _repository;
@@ -26,18 +25,26 @@ class GarageBloc extends Bloc<GarageEvent, GarageState> {
     on<UpdateCarOilIntervalEvent>(_onUpdateOilInterval);
     on<AddCarMileageEvent>(_onAddCarMileage);
     on<SetCarMileageEvent>(_onSetCarMileage);
-    on<AddOilEntryEvent>(_onAddOilEntry);
-    on<UpdateOilEntryEvent>(_onUpdateOilEntry);
-    on<DeleteOilEntryEvent>(_onDeleteOilEntry);
+    on<MarkOilChangeEvent>(_onMarkOilChange);
+    on<UpdateCarPhotoEvent>(_onUpdateCarPhoto);
     on<DeleteExpenseEvent>(_onDeleteExpense);
     on<DeleteCarEvent>(_onDeleteCar);
     on<ExportBackupEvent>(_onExportBackup);
     on<ImportBackupEvent>(_onImportBackup);
   }
 
-  /// Копия машины с новым пробегом: в CarEntity нет copyWith, а плодить
+  /// Копия машины с изменёнными полями: в CarEntity нет copyWith, а плодить
   /// один и тот же конструктор в каждом хендлере — путь к рассинхрону полей.
-  static CarEntity _carWithMileage(CarEntity car, double mileage) {
+  static CarEntity _copyCar(
+    CarEntity car, {
+    double? currentMileage,
+    double? oilInterval,
+    double? oilResetMileage,
+    DateTime? lastOilChangeDate,
+    String? imagePath,
+    bool clearImage = false,
+  }) {
+    final double mileage = currentMileage ?? car.currentMileage;
     return CarEntity(
       id: car.id,
       brand: car.brand,
@@ -45,31 +52,26 @@ class GarageBloc extends Bloc<GarageEvent, GarageState> {
       year: car.year,
       engineVolume: car.engineVolume,
       currentMileage: mileage < 0 ? 0 : mileage,
-      oilInterval: car.oilInterval,
-      oilResetMileage: car.oilResetMileage,
-      imagePath: car.imagePath,
+      oilInterval: oilInterval ?? car.oilInterval,
+      oilResetMileage: oilResetMileage ?? car.oilResetMileage,
+      imagePath: clearImage ? null : (imagePath ?? car.imagePath),
       serviceBookPdfPath: car.serviceBookPdfPath,
+      lastOilChangeDate: lastOilChangeDate ?? car.lastOilChangeDate,
     );
   }
 
-  /// Подтягивает одометр машины вверх, если в записи масла пробег больше
-  /// текущего: запись фиксирует реальную цифру с приборки, значит в карточке
-  /// машины она просто устарела. Вниз пробег отсюда никогда не двигаем.
-  Future<List<CarEntity>> _syncMileageFromOil(
+  /// Пишет изменённую машину в хранилище и отдаёт новый список машин.
+  /// `null` — машину не нашли, трогать стейт не нужно.
+  Future<List<CarEntity>?> _saveCarAndGetList(
     List<CarEntity> cars,
-    OilEntryEntity oilEntry,
+    CarEntity updatedCar,
   ) async {
     final int index = cars.indexWhere(
-      (c) => c.id.toString().trim() == oilEntry.carId.toString().trim(),
+      (c) => c.id.toString().trim() == updatedCar.id.toString().trim(),
     );
-    if (index == -1) return cars;
+    if (index == -1) return null;
 
-    final CarEntity car = cars[index];
-    if (oilEntry.mileage <= car.currentMileage) return cars;
-
-    final CarEntity updatedCar = _carWithMileage(car, oilEntry.mileage);
     await _repository.saveCar(updatedCar);
-
     final List<CarEntity> updatedCars = List<CarEntity>.from(cars);
     updatedCars[index] = updatedCar;
     return updatedCars;
@@ -83,10 +85,7 @@ class GarageBloc extends Bloc<GarageEvent, GarageState> {
     try {
       final cars = await _repository.getCars();
       final expenses = await _repository.getAllExpenses();
-      final oilEntries = await _repository.getOilEntries();
-      emit(
-        GarageLoaded(cars: cars, allExpenses: expenses, oilEntries: oilEntries),
-      );
+      emit(GarageLoaded(cars: cars, allExpenses: expenses));
     } catch (e) {
       emit(
         const GarageError(message: "Не удалось загрузить данные твоего гаража"),
@@ -118,7 +117,6 @@ class GarageBloc extends Bloc<GarageEvent, GarageState> {
           GarageLoaded(
             cars: updatedCars,
             allExpenses: currentState.allExpenses,
-            oilEntries: currentState.oilEntries,
           ),
         );
       } catch (e) {
@@ -141,7 +139,6 @@ class GarageBloc extends Bloc<GarageEvent, GarageState> {
           GarageLoaded(
             cars: currentState.cars,
             allExpenses: [...currentState.allExpenses, event.expense],
-            oilEntries: currentState.oilEntries,
           ),
         );
       } catch (_) {
@@ -164,11 +161,7 @@ class GarageBloc extends Bloc<GarageEvent, GarageState> {
               : e;
         }).toList();
         emit(
-          GarageLoaded(
-            cars: currentState.cars,
-            allExpenses: updatedExpenses,
-            oilEntries: currentState.oilEntries,
-          ),
+          GarageLoaded(cars: currentState.cars, allExpenses: updatedExpenses),
         );
       } catch (_) {
         emit(currentState);
@@ -183,34 +176,27 @@ class GarageBloc extends Bloc<GarageEvent, GarageState> {
     if (state is GarageLoaded) {
       final currentState = state as GarageLoaded;
       try {
-        final updatedCars = currentState.cars.map((car) {
-          if (car.id.toString().trim() == event.carId.toString().trim()) {
-            return CarEntity(
-              id: car.id,
-              brand: car.brand,
-              model: car.model,
-              year: car.year,
-              engineVolume: car.engineVolume,
-              currentMileage: car.currentMileage,
-              oilInterval: event.newInterval,
-              oilResetMileage: event.resetMileage,
-              imagePath: car.imagePath,
-              serviceBookPdfPath: car.serviceBookPdfPath,
-            );
-          }
-          return car;
-        }).toList();
-
-        await _repository.saveCar(
-          updatedCars.firstWhere(
-            (c) => c.id.toString().trim() == event.carId.toString().trim(),
-          ),
+        final int index = currentState.cars.indexWhere(
+          (c) => c.id.toString().trim() == event.carId.toString().trim(),
         );
+        if (index == -1) return;
+
+        final CarEntity car = currentState.cars[index];
+        final updatedCar = _copyCar(
+          car,
+          oilInterval: event.newInterval,
+          oilResetMileage: event.resetMileage,
+        );
+        final updatedCars = await _saveCarAndGetList(
+          currentState.cars,
+          updatedCar,
+        );
+        if (updatedCars == null) return;
+
         emit(
           GarageLoaded(
             cars: updatedCars,
             allExpenses: currentState.allExpenses,
-            oilEntries: currentState.oilEntries,
           ),
         );
       } catch (_) {
@@ -226,23 +212,22 @@ class GarageBloc extends Bloc<GarageEvent, GarageState> {
     if (state is GarageLoaded) {
       final currentState = state as GarageLoaded;
       try {
-        final updatedCars = currentState.cars.map((car) {
-          if (car.id.toString().trim() == event.carId.toString().trim()) {
-            return _carWithMileage(car, car.currentMileage + event.kmAdded);
-          }
-          return car;
-        }).toList();
-
-        await _repository.saveCar(
-          updatedCars.firstWhere(
-            (c) => c.id.toString().trim() == event.carId.toString().trim(),
-          ),
+        final int index = currentState.cars.indexWhere(
+          (c) => c.id.toString().trim() == event.carId.toString().trim(),
         );
+        if (index == -1) return;
+
+        final CarEntity car = currentState.cars[index];
+        final updatedCars = await _saveCarAndGetList(
+          currentState.cars,
+          _copyCar(car, currentMileage: car.currentMileage + event.kmAdded),
+        );
+        if (updatedCars == null) return;
+
         emit(
           GarageLoaded(
             cars: updatedCars,
             allExpenses: currentState.allExpenses,
-            oilEntries: currentState.oilEntries,
           ),
         );
       } catch (_) {
@@ -259,49 +244,21 @@ class GarageBloc extends Bloc<GarageEvent, GarageState> {
     if (state is GarageLoaded) {
       final currentState = state as GarageLoaded;
       try {
-        final updatedCars = currentState.cars.map((car) {
-          if (car.id.toString().trim() == event.carId.toString().trim()) {
-            return _carWithMileage(car, event.mileage);
-          }
-          return car;
-        }).toList();
-
-        await _repository.saveCar(
-          updatedCars.firstWhere(
-            (c) => c.id.toString().trim() == event.carId.toString().trim(),
-          ),
+        final int index = currentState.cars.indexWhere(
+          (c) => c.id.toString().trim() == event.carId.toString().trim(),
         );
-        emit(
-          GarageLoaded(
-            cars: updatedCars,
-            allExpenses: currentState.allExpenses,
-            oilEntries: currentState.oilEntries,
-          ),
-        );
-      } catch (_) {
-        emit(currentState);
-      }
-    }
-  }
+        if (index == -1) return;
 
-  /// Новая запись журнала масла: замена или долив.
-  Future<void> _onAddOilEntry(
-    AddOilEntryEvent event,
-    Emitter<GarageState> emit,
-  ) async {
-    if (state is GarageLoaded) {
-      final currentState = state as GarageLoaded;
-      try {
-        await _repository.saveOilEntry(event.oilEntry);
-        final updatedCars = await _syncMileageFromOil(
+        final updatedCars = await _saveCarAndGetList(
           currentState.cars,
-          event.oilEntry,
+          _copyCar(currentState.cars[index], currentMileage: event.mileage),
         );
+        if (updatedCars == null) return;
+
         emit(
           GarageLoaded(
             cars: updatedCars,
             allExpenses: currentState.allExpenses,
-            oilEntries: [...currentState.oilEntries, event.oilEntry],
           ),
         );
       } catch (_) {
@@ -310,28 +267,39 @@ class GarageBloc extends Bloc<GarageEvent, GarageState> {
     }
   }
 
-  Future<void> _onUpdateOilEntry(
-    UpdateOilEntryEvent event,
+  /// Масло залили: регламент начинается заново от текущего (или указанного) пробега.
+  Future<void> _onMarkOilChange(
+    MarkOilChangeEvent event,
     Emitter<GarageState> emit,
   ) async {
     if (state is GarageLoaded) {
       final currentState = state as GarageLoaded;
       try {
-        await _repository.saveOilEntry(event.oilEntry);
-        final updatedEntries = currentState.oilEntries.map((entry) {
-          return entry.id.toString().trim() == event.oilEntry.id.trim()
-              ? event.oilEntry
-              : entry;
-        }).toList();
-        final updatedCars = await _syncMileageFromOil(
+        final int index = currentState.cars.indexWhere(
+          (c) => c.id.toString().trim() == event.carId.toString().trim(),
+        );
+        if (index == -1) return;
+
+        final CarEntity car = currentState.cars[index];
+        final double changeMileage = event.mileage ?? car.currentMileage;
+
+        final updatedCars = await _saveCarAndGetList(
           currentState.cars,
-          event.oilEntry,
+          _copyCar(
+            car,
+            currentMileage: changeMileage > car.currentMileage
+                ? changeMileage
+                : car.currentMileage,
+            oilResetMileage: changeMileage,
+            lastOilChangeDate: event.date ?? DateTime.now(),
+          ),
         );
+        if (updatedCars == null) return;
+
         emit(
           GarageLoaded(
             cars: updatedCars,
             allExpenses: currentState.allExpenses,
-            oilEntries: updatedEntries,
           ),
         );
       } catch (_) {
@@ -340,22 +308,34 @@ class GarageBloc extends Bloc<GarageEvent, GarageState> {
     }
   }
 
-  Future<void> _onDeleteOilEntry(
-    DeleteOilEntryEvent event,
+  /// Смена фото машины: путь уже лежит в документах приложения.
+  Future<void> _onUpdateCarPhoto(
+    UpdateCarPhotoEvent event,
     Emitter<GarageState> emit,
   ) async {
     if (state is GarageLoaded) {
       final currentState = state as GarageLoaded;
       try {
-        await _repository.deleteOilEntry(event.oilEntryId);
-        final updatedEntries = currentState.oilEntries
-            .where((e) => e.id.toString().trim() != event.oilEntryId.trim())
-            .toList();
+        final int index = currentState.cars.indexWhere(
+          (c) => c.id.toString().trim() == event.carId.toString().trim(),
+        );
+        if (index == -1) return;
+
+        final String? imagePath = event.imagePath;
+        final updatedCars = await _saveCarAndGetList(
+          currentState.cars,
+          _copyCar(
+            currentState.cars[index],
+            imagePath: imagePath,
+            clearImage: imagePath == null,
+          ),
+        );
+        if (updatedCars == null) return;
+
         emit(
           GarageLoaded(
-            cars: currentState.cars,
+            cars: updatedCars,
             allExpenses: currentState.allExpenses,
-            oilEntries: updatedEntries,
           ),
         );
       } catch (_) {
@@ -379,11 +359,7 @@ class GarageBloc extends Bloc<GarageEvent, GarageState> {
             )
             .toList();
         emit(
-          GarageLoaded(
-            cars: currentState.cars,
-            allExpenses: updatedExpenses,
-            oilEntries: currentState.oilEntries,
-          ),
+          GarageLoaded(cars: currentState.cars, allExpenses: updatedExpenses),
         );
       } catch (_) {
         emit(currentState);
@@ -409,19 +385,7 @@ class GarageBloc extends Bloc<GarageEvent, GarageState> {
               (e) => e.carId.toString().trim() != event.carId.toString().trim(),
             )
             .toList();
-        // Записи масла уходят вместе с машиной — как и расходы.
-        final updatedOilEntries = currentState.oilEntries
-            .where(
-              (e) => e.carId.toString().trim() != event.carId.toString().trim(),
-            )
-            .toList();
-        emit(
-          GarageLoaded(
-            cars: updatedCars,
-            allExpenses: updatedExpenses,
-            oilEntries: updatedOilEntries,
-          ),
-        );
+        emit(GarageLoaded(cars: updatedCars, allExpenses: updatedExpenses));
       } catch (_) {
         emit(currentState);
       }
@@ -447,12 +411,9 @@ class GarageBloc extends Bloc<GarageEvent, GarageState> {
       // 2. Читаем свежие, только что импортированные данные
       final cars = await repository.getCars();
       final expenses = await repository.getAllExpenses();
-      final oilEntries = await repository.getOilEntries();
 
       // 3. Выкатываем чистый стейт — теперь экран обновится СЕКУНДА В СЕКУНДУ епта!
-      emit(
-        GarageLoaded(cars: cars, allExpenses: expenses, oilEntries: oilEntries),
-      );
+      emit(GarageLoaded(cars: cars, allExpenses: expenses));
     } catch (e) {
       emit(GarageError(message: e.toString().replaceAll("Exception: ", "")));
     }

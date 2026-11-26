@@ -13,12 +13,10 @@ class GarageLocalDataSourceImpl implements GarageLocalDataSource {
     return File('${directory.path}/multi_car_garage_storage.json');
   }
 
-  /// Пустой гараж: машины, расходы и отдельный журнал масла.
-  /// Старые файлы без `oilEntries` читаются как пустой журнал.
+  /// Пустой гараж: машины и расходы (сюда же пишутся ТО/ремонт).
   static Map<String, dynamic> _emptyGarage() => {
     'cars': <dynamic>[],
     'expenses': <dynamic>[],
-    'oilEntries': <dynamic>[],
   };
 
   @override

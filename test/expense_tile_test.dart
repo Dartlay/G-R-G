@@ -28,11 +28,11 @@ class _FakeGarageLocalDataSource implements GarageLocalDataSource {
   }
 }
 
-ExpenseEntity _expense() => ExpenseEntity(
+ExpenseEntity _expense({double? cost = 250}) => ExpenseEntity(
   id: 'e1',
   carId: 'c1',
   date: DateTime(2024, 5, 1),
-  cost: 250,
+  cost: cost,
   title: 'Мойка',
   type: ExpenseType.regular,
 );
@@ -52,14 +52,20 @@ ExpenseEntity _expense() => ExpenseEntity(
   return (bloc: bloc, ds: ds);
 }
 
-Widget _wrap(GarageBloc bloc, {VoidCallback? onEdit}) {
+Widget _wrap(
+  GarageBloc bloc, {
+  VoidCallback? onEdit,
+  VoidCallback? onDetails,
+  ExpenseEntity? expense,
+}) {
   return MaterialApp(
     home: BlocProvider.value(
       value: bloc,
       child: Scaffold(
         body: ExpenseTile(
-          expense: _expense(),
+          expense: expense ?? _expense(),
           onEditRequested: onEdit ?? () {},
+          onDetailsRequested: onDetails ?? () {},
         ),
       ),
     ),
@@ -141,5 +147,38 @@ void main() {
 
     expect(editRequested, isTrue);
     expect(find.text('Удалить запись?'), findsNothing);
+  });
+
+  testWidgets('тап по строке открывает подробности записи', (tester) async {
+    final garage = _buildGarage();
+    addTearDown(garage.bloc.close);
+
+    garage.bloc.add(LoadGarageEvent());
+    await garage.bloc.stream.firstWhere((state) => state is GarageLoaded);
+
+    var detailsRequested = false;
+    await tester.pumpWidget(
+      _wrap(garage.bloc, onDetails: () => detailsRequested = true),
+    );
+    await tester.pump();
+
+    await tester.tap(find.text('Мойка'));
+    await tester.pumpAndSettle();
+
+    expect(detailsRequested, isTrue);
+  });
+
+  testWidgets('запись без суммы помечается «БЕЗ СУММЫ»', (tester) async {
+    final garage = _buildGarage();
+    addTearDown(garage.bloc.close);
+
+    garage.bloc.add(LoadGarageEvent());
+    await garage.bloc.stream.firstWhere((state) => state is GarageLoaded);
+
+    await tester.pumpWidget(_wrap(garage.bloc, expense: _expense(cost: null)));
+    await tester.pump();
+
+    expect(find.text('БЕЗ СУММЫ'), findsOneWidget);
+    expect(find.text('250 BYN'), findsNothing);
   });
 }

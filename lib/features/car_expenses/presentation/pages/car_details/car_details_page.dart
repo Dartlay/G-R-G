@@ -5,6 +5,7 @@ import 'package:car_list/core/router/app_routes.dart';
 import 'package:car_list/core/theme/app_theme.dart';
 import 'package:car_list/core/widgets/app_animated_bg.dart';
 import 'package:car_list/core/widgets/app_flexible_appbar.dart';
+import 'package:car_list/core/widgets/app_photo_picker.dart';
 import 'package:car_list/core/widgets/app_toast.dart';
 import 'package:car_list/core/widgets/odometer_bottom_sheet.dart';
 import 'package:car_list/features/car_expenses/domain/entities/car_entity.dart';
@@ -178,32 +179,72 @@ class _CarDetailsPageState extends State<CarDetailsPage> {
   Widget _buildCarImage(CarEntity car) {
     return AspectRatio(
       aspectRatio: 16 / 10,
-      child: Container(
-        decoration: BoxDecoration(
-          color: AppColors.surfaceDark,
-          borderRadius: BorderRadius.circular(32),
-          border: Border.all(
-            color: AppColors.mainPlum.withValues(alpha: 0.15),
-            width: 1.5,
+      child: GestureDetector(
+        // Тап по фото — сразу меняем его (камера / галерея / файлы).
+        onTap: () => _changeCarPhoto(car),
+        child: Container(
+          decoration: BoxDecoration(
+            color: AppColors.surfaceDark,
+            borderRadius: BorderRadius.circular(32),
+            border: Border.all(
+              color: AppColors.mainPlum.withValues(alpha: 0.15),
+              width: 1.5,
+            ),
+            image: car.imagePath != null
+                ? DecorationImage(
+                    image: FileImage(File(car.imagePath!)),
+                    fit: BoxFit.cover,
+                  )
+                : null,
           ),
-          image: car.imagePath != null
-              ? DecorationImage(
-                  image: FileImage(File(car.imagePath!)),
-                  fit: BoxFit.cover,
-                )
-              : null,
-        ),
-        child: car.imagePath == null
-            ? Center(
-                child: Icon(
-                  Icons.directions_car_filled_rounded,
-                  size: 64,
-                  color: AppColors.textPrimary.withValues(alpha: 0.15),
+          child: Stack(
+            children: [
+              if (car.imagePath == null)
+                Center(
+                  child: Icon(
+                    Icons.directions_car_filled_rounded,
+                    size: 64,
+                    color: AppColors.textPrimary.withValues(alpha: 0.15),
+                  ),
                 ),
-              )
-            : null,
+              Positioned(
+                right: 12,
+                bottom: 12,
+                child: Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: AppColors.bgDark.withValues(alpha: 0.7),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: AppColors.mainPlum.withValues(alpha: 0.4),
+                    ),
+                  ),
+                  child: const Icon(
+                    Icons.photo_camera_rounded,
+                    color: AppColors.textPrimary,
+                    size: 16,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
+  }
+
+  /// Фото машины с карточки: камера / галерея / файлы.
+  Future<void> _changeCarPhoto(CarEntity car) async {
+    final String? pickedPath = await AppPhotoPicker.pick(
+      context,
+      previousPath: car.imagePath,
+    );
+    if (pickedPath == null || !mounted) return;
+
+    context.read<GarageBloc>().add(
+      UpdateCarPhotoEvent(carId: car.id, imagePath: pickedPath),
+    );
+    AppToast.show(context, message: 'Фото обновлено');
   }
 
   Widget _buildCarSpecsAndMenu(CarEntity car) {
@@ -314,7 +355,7 @@ class _CarDetailsPageState extends State<CarDetailsPage> {
             Expanded(
               child: _buildMenuCard(
                 title: 'СЕРВИСНЫЕ ТO',
-                subtitle: 'Масла и ремонт',
+                subtitle: 'Ремонт и ТО',
                 icon: Icons.build_circle_rounded,
                 color: AppColors.accentOrange,
                 onTap: () => context.goNamed(

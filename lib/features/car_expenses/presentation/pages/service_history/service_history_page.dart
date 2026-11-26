@@ -5,6 +5,7 @@ import 'package:car_list/core/theme/app_theme.dart';
 import 'package:car_list/core/widgets/app_animated_bg.dart';
 import 'package:car_list/core/widgets/app_flexible_appbar.dart';
 import 'package:car_list/core/widgets/app_button.dart';
+import 'package:car_list/core/widgets/expense_details_sheet.dart';
 import 'package:car_list/core/widgets/expense_form_bottom_sheet.dart'; // Глобальная форма по SOLID
 import 'package:car_list/features/car_expenses/domain/entities/expense_entity.dart';
 import 'package:flutter/material.dart';
@@ -65,6 +66,22 @@ class _ServiceHistoryPageState extends State<ServiceHistoryPage> {
             bloc.add(UpdateExpenseEvent(expense: newService));
           }
           Navigator.pop(context);
+        },
+      ),
+    );
+  }
+
+  /// Подробная карточка записи ТО: фото, сумма, пробег и действия.
+  void _openDetails(ExpenseEntity expense) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => ExpenseDetailsSheet(
+        expense: expense,
+        onEditRequested: () {
+          Navigator.pop(sheetContext);
+          _openServiceForm(serviceExpense: expense);
         },
       ),
     );
@@ -142,6 +159,8 @@ class _ServiceHistoryPageState extends State<ServiceHistoryPage> {
                                   onEditRequested: () => _openServiceForm(
                                     serviceExpense: serviceRecords[index],
                                   ),
+                                  onDetailsRequested: () =>
+                                      _openDetails(serviceRecords[index]),
                                 ),
                                 childCount: serviceRecords.length,
                               ),

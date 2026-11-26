@@ -1,5 +1,4 @@
 import 'package:car_list/features/car_expenses/domain/entities/expense_entity.dart';
-import 'package:car_list/features/car_expenses/domain/entities/oil_entry_entity.dart';
 import 'package:equatable/equatable.dart';
 import '../../domain/entities/car_entity.dart';
 
@@ -68,32 +67,18 @@ class SetCarMileageEvent extends GarageEvent {
   List<Object?> get props => [carId, mileage];
 }
 
-// 🔥 Журнал масла: какое масло залили, сколько и на каком пробеге
-class AddOilEntryEvent extends GarageEvent {
-  final OilEntryEntity oilEntry;
+// 🔥 Масло залили: точка отсчёта регламента переезжает на текущий пробег
+class MarkOilChangeEvent extends GarageEvent {
+  final String carId;
 
-  const AddOilEntryEvent({required this.oilEntry});
+  /// Пробег замены. Если не передан — берём текущий одометр машины.
+  final double? mileage;
+  final DateTime? date;
 
-  @override
-  List<Object?> get props => [oilEntry];
-}
-
-class UpdateOilEntryEvent extends GarageEvent {
-  final OilEntryEntity oilEntry;
-
-  const UpdateOilEntryEvent({required this.oilEntry});
+  const MarkOilChangeEvent({required this.carId, this.mileage, this.date});
 
   @override
-  List<Object?> get props => [oilEntry];
-}
-
-class DeleteOilEntryEvent extends GarageEvent {
-  final String oilEntryId;
-
-  const DeleteOilEntryEvent({required this.oilEntryId});
-
-  @override
-  List<Object?> get props => [oilEntryId];
+  List<Object?> get props => [carId, mileage, date];
 }
 
 // Ивент сноса плашки расхода/ТО епта
@@ -111,6 +96,17 @@ class DeleteCarEvent extends GarageEvent {
   const DeleteCarEvent({required this.carId});
   @override
   List<Object?> get props => [carId];
+}
+
+/// Смена фото машины с карточки: путь уже сохранён в документах приложения.
+class UpdateCarPhotoEvent extends GarageEvent {
+  final String carId;
+  final String? imagePath;
+
+  const UpdateCarPhotoEvent({required this.carId, required this.imagePath});
+
+  @override
+  List<Object?> get props => [carId, imagePath];
 }
 
 class ExportBackupEvent extends GarageEvent {}

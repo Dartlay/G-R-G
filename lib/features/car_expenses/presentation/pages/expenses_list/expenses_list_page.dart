@@ -4,6 +4,7 @@ import 'package:car_list/core/theme/app_theme.dart';
 import 'package:car_list/core/widgets/app_animated_bg.dart';
 import 'package:car_list/core/widgets/app_flexible_appbar.dart';
 import 'package:car_list/core/widgets/app_button.dart';
+import 'package:car_list/core/widgets/expense_details_sheet.dart';
 import 'package:car_list/core/widgets/expense_form_bottom_sheet.dart'; // Глобальная форма
 import 'package:car_list/features/car_expenses/domain/entities/expense_entity.dart';
 import 'package:flutter/material.dart';
@@ -61,6 +62,22 @@ class _ExpensesListPageState extends State<ExpensesListPage> {
     );
   }
 
+  /// Подробная карточка записи: фото, сумма, заметки и действия.
+  void _openDetails(ExpenseEntity expense) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => ExpenseDetailsSheet(
+        expense: expense,
+        onEditRequested: () {
+          Navigator.pop(sheetContext);
+          _openExpenseForm(expense: expense);
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDesktop = MediaQuery.of(context).size.width > 750;
@@ -81,10 +98,19 @@ class _ExpensesListPageState extends State<ExpensesListPage> {
                       .toList()
                     ..sort((a, b) => b.date.compareTo(a.date));
 
-              final double totalSum = carExpenses.fold(
-                0.0,
-                (sum, item) => sum + item.cost,
-              );
+              // ТО и ремонт — тоже деньги: итог считаем по всем записям,
+              // иначе суммы на вкладках «Сервис» и «Расходы» расходятся.
+              final double serviceSum = state.allExpenses
+                  .where(
+                    (e) =>
+                        e.carId == widget.carId &&
+                        e.type == ExpenseType.service,
+                  )
+                  .fold(0.0, (sum, item) => sum + item.costOrZero);
+
+              final double totalSum =
+                  carExpenses.fold(0.0, (sum, item) => sum + item.costOrZero) +
+                  serviceSum;
 
               return Stack(
                 children: [
@@ -122,6 +148,8 @@ class _ExpensesListPageState extends State<ExpensesListPage> {
                                   onEditRequested: () => _openExpenseForm(
                                     expense: carExpenses[index],
                                   ), // Передаем на ПКМ
+                                  onDetailsRequested: () =>
+                                      _openDetails(carExpenses[index]),
                                 ),
                                 childCount: carExpenses.length,
                               ),
@@ -147,7 +175,9 @@ class _ExpensesListPageState extends State<ExpensesListPage> {
                             color: AppColors.surfaceDark.withValues(alpha: 0.8),
                             border: Border(
                               top: BorderSide(
-                                color: AppColors.textPrimary.withValues(alpha: 0.05),
+                                color: AppColors.textPrimary.withValues(
+                                  alpha: 0.05,
+                                ),
                               ),
                             ),
                           ),
@@ -156,13 +186,30 @@ class _ExpensesListPageState extends State<ExpensesListPage> {
                             child: Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                const Text(
-                                  'ОБЩИЕ РАСХОДЫ:',
-                                  style: TextStyle(
-                                    color: AppColors.textSecondary,
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.bold,
-                                  ),
+                                Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Text(
+                                      'ОБЩИЕ РАСХОДЫ:',
+                                      style: TextStyle(
+                                        color: AppColors.textSecondary,
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                    if (serviceSum > 0)
+                                      Text(
+                                        'в т.ч. сервис: '
+                                        '${serviceSum.toStringAsFixed(0)} BYN',
+                                        style: TextStyle(
+                                          color: AppColors.accentOrange
+                                              .withValues(alpha: 0.9),
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                  ],
                                 ),
                                 Text(
                                   '${totalSum.toStringAsFixed(0)} BYN',

@@ -1,9 +1,9 @@
-import 'dart:math' as math;
 import 'dart:ui';
 import 'package:car_list/core/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 
 import 'app_button.dart';
+import 'app_photo_field.dart';
 import 'app_text_field.dart';
 import 'app_toast.dart';
 import '../../features/car_expenses/domain/entities/car_entity.dart';
@@ -26,6 +26,9 @@ class _CarFormBottomSheetState extends State<CarFormBottomSheet> {
   final _volumeController = TextEditingController();
   final _mileageController = TextEditingController();
 
+  /// Фото машины: путь к файлу в документах приложения.
+  String? _imagePath;
+
   @override
   void initState() {
     super.initState();
@@ -36,6 +39,7 @@ class _CarFormBottomSheetState extends State<CarFormBottomSheet> {
     _volumeController.text = widget.initialCar?.engineVolume.toString() ?? '';
     _mileageController.text =
         widget.initialCar?.currentMileage.toInt().toString() ?? '';
+    _imagePath = widget.initialCar?.imagePath;
   }
 
   @override
@@ -141,6 +145,13 @@ class _CarFormBottomSheetState extends State<CarFormBottomSheet> {
               keyboardType: TextInputType.number,
               icon: Icons.add_road_rounded,
             ),
+            const SizedBox(height: 16),
+
+            AppPhotoField(
+              label: 'Фото автомобиля',
+              imagePath: _imagePath,
+              onChanged: (path) => setState(() => _imagePath = path),
+            ),
             const SizedBox(height: 32),
 
             SizedBox(
@@ -160,21 +171,17 @@ class _CarFormBottomSheetState extends State<CarFormBottomSheet> {
                   }
 
                   final double newMileage =
-                      double.tryParse(_mileageController.text) ?? 0.0;
-                  double updatedOilResetMileage =
-                      widget.initialCar?.oilResetMileage ?? 0.0;
+                      double.tryParse(
+                        _mileageController.text.trim().replaceAll(',', '.'),
+                      ) ??
+                      0.0;
 
-                  // Если мы в режиме редактирования и пробег был изменен вручную —
-                  // корректируем oilResetMileage на ту же разницу, чтобы остаток до замены масла не сбился!
-                  if (isEditMode) {
-                    final double mileageDelta =
-                        newMileage - widget.initialCar!.currentMileage;
-                    // Если пробег вырос просто руками — сдвигаем точку сброса, чтобы "пройдено от сброса" не улетело в космос
-                    updatedOilResetMileage = math.max(
-                      0.0,
-                      updatedOilResetMileage + mileageDelta,
-                    );
-                  }
+                  // Пробег — это реальная цифра с приборки. Точку последней
+                  // замены масла не двигаем, иначе «осталось проехать» врёт:
+                  // меняешь одометр — остаток должен пересчитаться.
+                  final double oilResetMileage = isEditMode
+                      ? widget.initialCar!.oilResetMileage
+                      : newMileage;
 
                   final car = CarEntity(
                     id:
@@ -187,9 +194,10 @@ class _CarFormBottomSheetState extends State<CarFormBottomSheet> {
                         double.tryParse(_volumeController.text) ?? 2.0,
                     currentMileage: newMileage,
                     oilInterval: widget.initialCar?.oilInterval ?? 10000.0,
-                    oilResetMileage: updatedOilResetMileage,
-                    imagePath: widget.initialCar?.imagePath,
+                    oilResetMileage: oilResetMileage,
+                    imagePath: _imagePath,
                     serviceBookPdfPath: widget.initialCar?.serviceBookPdfPath,
+                    lastOilChangeDate: widget.initialCar?.lastOilChangeDate,
                   );
                   widget.onSave(car);
                 },
