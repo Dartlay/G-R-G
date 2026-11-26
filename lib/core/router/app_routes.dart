@@ -90,4 +90,11 @@ abstract class AppRoutes {
 
   // 8) Техдокументация: PDF-руководства с поиском по содержимому
   static const AppRoute documents = AppRoute('documents', parent: carDetails);
+
+  // 9) Просмотр PDF прямо в приложении
+  static const AppRoute documentView = AppRoute(
+    'document-view',
+    segment: ':documentId',
+    parent: documents,
+  );
 }

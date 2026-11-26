@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:path_provider/path_provider.dart';
-import 'package:pdf_text/pdf_text.dart';
+import 'package:pdfrx/pdfrx.dart';
 
 /// Работа с техдокументацией: копируем файл в документы приложения
 /// и выжимаем текст для поиска.
@@ -30,20 +30,37 @@ class DocumentService {
     }
   }
 
-  /// Текст PDF для поиска. На платформах без pdfium (macOS/Windows/Linux)
-  /// вернёт null — поиск тогда работает по названию и заметке.
+  /// Текст PDF для поиска. Тот же движок (pdfium), что и у просмотрщика,
+  /// поэтому работает и на мобилках, и на десктопе.
   static Future<String?> extractText(String path) async {
+    PdfDocument? document;
     try {
-      final PDFDoc doc = await PDFDoc.fromPath(path);
-      final String text = await doc.text;
-      final String normalized = text.replaceAll(RegExp(r'\s+'), ' ').trim();
+      await pdfrxFlutterInitialize();
+      document = await PdfDocument.openFile(path);
+
+      final StringBuffer buffer = StringBuffer();
+      for (final PdfPage page in document.pages) {
+        final PdfPageRawText? text = await page.loadText();
+        if (text != null && text.fullText.isNotEmpty) {
+          buffer.write('${text.fullText}\n');
+        }
+        if (buffer.length > 200000) break;
+      }
+
+      final String normalized = buffer
+          .toString()
+          .replaceAll(RegExp(r'\s+'), ' ')
+          .trim();
       if (normalized.isEmpty) return null;
+
       // Хвост в мегабайт текста в JSON не тащим.
       return normalized.length > 200000
           ? normalized.substring(0, 200000)
           : normalized;
     } catch (_) {
       return null;
+    } finally {
+      await document?.dispose();
     }
   }
 

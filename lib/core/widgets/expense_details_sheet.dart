@@ -10,6 +10,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 
 import 'app_confirm_dialog.dart';
+import 'app_photo_viewer.dart';
 import 'app_toast.dart';
 
 /// Подробная карточка записи ТО/ремонта или траты: фото, сумма, пробег,
@@ -144,7 +145,7 @@ class ExpenseDetailsSheet extends StatelessWidget {
             if (expense.imagePath != null) ...[
               const SizedBox(height: 18),
               GestureDetector(
-                onTap: () => _openFullscreen(context, expense.imagePath!),
+                onTap: () => AppPhotoViewer.show(context, expense.imagePath!),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(20),
                   child: Image.file(
@@ -192,27 +193,6 @@ class ExpenseDetailsSheet extends StatelessWidget {
               ],
             ),
           ],
-        ),
-      ),
-    );
-  }
-
-  void _openFullscreen(BuildContext context, String imagePath) {
-    showDialog(
-      context: context,
-      barrierColor: Colors.black87,
-      builder: (dialogContext) => GestureDetector(
-        onTap: () => Navigator.pop(dialogContext),
-        child: InteractiveViewer(
-          child: Center(
-            child: Image.file(
-              File(imagePath),
-              errorBuilder: (context, error, stackTrace) => Text(
-                'Фото не открывается',
-                style: TextStyle(color: AppColors.textSecondary),
-              ),
-            ),
-          ),
         ),
       ),
     );

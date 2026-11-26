@@ -122,7 +122,16 @@ class _DocumentsPageState extends State<DocumentsPage> {
     }
   }
 
-  Future<void> _openDocument(TechDocumentEntity document) async {
+  /// Просмотр PDF внутри приложения.
+  void _openInApp(TechDocumentEntity document) {
+    context.goNamed(
+      AppRoutes.documentView.name,
+      pathParameters: {'carId': widget.carId, 'documentId': document.id},
+    );
+  }
+
+  /// Запасной путь: системный просмотрщик PDF.
+  Future<void> _openSystemDocument(TechDocumentEntity document) async {
     if (!File(document.filePath).existsSync()) {
       AppToast.show(
         context,
@@ -228,7 +237,9 @@ class _DocumentsPageState extends State<DocumentsPage> {
                                   child: DocumentTile(
                                     document: document,
                                     query: _query,
-                                    onOpen: () => _openDocument(document),
+                                    onOpen: () => _openInApp(document),
+                                    onOpenExternally: () =>
+                                        _openSystemDocument(document),
                                     onDelete: () => _deleteDocument(document),
                                   ),
                                 ),

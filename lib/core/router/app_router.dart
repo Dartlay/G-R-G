@@ -9,6 +9,7 @@ import 'package:car_list/features/car_expenses/presentation/pages/expenses_list/
 import 'package:car_list/features/car_expenses/presentation/pages/oil_service/oil_service_page.dart';
 import 'package:car_list/features/car_expenses/presentation/pages/odometer/odometer_page.dart';
 import 'package:car_list/features/car_expenses/presentation/pages/documents/documents_page.dart';
+import 'package:car_list/features/car_expenses/presentation/pages/documents/pdf_viewer_page.dart';
 import 'package:car_list/features/car_expenses/presentation/pages/service_history/service_history_page.dart';
 
 class AppRouter {
@@ -76,6 +77,21 @@ class AppRouter {
                   final carId = state.pathParameters['carId'] ?? '';
                   return DocumentsPage(carId: carId);
                 },
+                routes: [
+                  GoRoute(
+                    path: AppRoutes.documentView.relativePath,
+                    name: AppRoutes.documentView.name,
+                    builder: (context, state) {
+                      final carId = state.pathParameters['carId'] ?? '';
+                      final documentId =
+                          state.pathParameters['documentId'] ?? '';
+                      return PdfViewerPage(
+                        carId: carId,
+                        documentId: documentId,
+                      );
+                    },
+                  ),
+                ],
               ),
               // 6) Маслосервис: интервал замены и журнал масла (/garage/:carId/oil)
               GoRoute(

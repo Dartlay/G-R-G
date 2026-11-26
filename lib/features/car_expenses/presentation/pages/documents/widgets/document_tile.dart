@@ -10,6 +10,7 @@ class DocumentTile extends StatelessWidget {
   final TechDocumentEntity document;
   final String query;
   final VoidCallback onOpen;
+  final VoidCallback onOpenExternally;
   final VoidCallback onDelete;
 
   const DocumentTile({
@@ -17,6 +18,7 @@ class DocumentTile extends StatelessWidget {
     required this.document,
     required this.query,
     required this.onOpen,
+    required this.onOpenExternally,
     required this.onDelete,
   });
 
@@ -77,7 +79,11 @@ class DocumentTile extends StatelessWidget {
               ],
             ),
           ),
-          _DocumentMenu(onOpen: onOpen, onDelete: onDelete),
+          _DocumentMenu(
+            onOpen: onOpen,
+            onOpenExternally: onOpenExternally,
+            onDelete: onDelete,
+          ),
         ],
       ),
     );
@@ -115,9 +121,14 @@ class DocumentTile extends StatelessWidget {
 /// Меню действий с документом.
 class _DocumentMenu extends StatelessWidget {
   final VoidCallback onOpen;
+  final VoidCallback onOpenExternally;
   final VoidCallback onDelete;
 
-  const _DocumentMenu({required this.onOpen, required this.onDelete});
+  const _DocumentMenu({
+    required this.onOpen,
+    required this.onOpenExternally,
+    required this.onDelete,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -133,6 +144,7 @@ class _DocumentMenu extends StatelessWidget {
       ),
       onSelected: (value) {
         if (value == 'open') onOpen();
+        if (value == 'open_external') onOpenExternally();
         if (value == 'delete') onDelete();
       },
       itemBuilder: (context) => const [
@@ -140,13 +152,23 @@ class _DocumentMenu extends StatelessWidget {
           value: 'open',
           child: Row(
             children: [
+              Icon(Icons.menu_book_rounded, color: AppColors.emerald, size: 18),
+              SizedBox(width: 8),
+              Text('Открыть в приложении'),
+            ],
+          ),
+        ),
+        PopupMenuItem(
+          value: 'open_external',
+          child: Row(
+            children: [
               Icon(
                 Icons.open_in_new_rounded,
-                color: AppColors.emerald,
+                color: AppColors.mainPlum,
                 size: 18,
               ),
               SizedBox(width: 8),
-              Text('Открыть'),
+              Text('Открыть в системе'),
             ],
           ),
         ),

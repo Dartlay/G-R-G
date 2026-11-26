@@ -6,6 +6,7 @@ import 'package:car_list/core/theme/app_theme.dart';
 import 'package:car_list/core/widgets/app_animated_bg.dart';
 import 'package:car_list/core/widgets/app_flexible_appbar.dart';
 import 'package:car_list/core/widgets/app_glass_card.dart';
+import 'package:car_list/core/widgets/app_photo_viewer.dart';
 import 'package:car_list/core/widgets/app_photo_picker.dart';
 import 'package:car_list/core/widgets/app_toast.dart';
 import 'package:car_list/core/widgets/odometer_bottom_sheet.dart';
@@ -178,65 +179,107 @@ class _CarDetailsPageState extends State<CarDetailsPage> {
   }
 
   Widget _buildCarImage(CarEntity car) {
+    final bool hasPhoto = car.imagePath != null;
+
     return AspectRatio(
       aspectRatio: 16 / 10,
       child: GestureDetector(
-        // Тап по фото — сразу меняем его (камера / галерея / файлы).
-        onTap: () => _changeCarPhoto(car),
-        child: Container(
-          decoration: BoxDecoration(
-            color: AppColors.surfaceDark,
-            borderRadius: BorderRadius.circular(32),
-            border: Border.all(
-              color: AppColors.mainPlum.withValues(alpha: 0.15),
-              width: 1.5,
+        // Тап по фото — просто смотрим его целиком с зумом.
+        onTap: hasPhoto
+            ? () => AppPhotoViewer.show(context, car.imagePath!)
+            : () => _changeCarPhoto(car),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(32),
+          child: Container(
+            decoration: BoxDecoration(
+              color: AppColors.surfaceDark,
+              image: hasPhoto
+                  ? DecorationImage(
+                      image: FileImage(File(car.imagePath!)),
+                      fit: BoxFit.cover,
+                    )
+                  : null,
             ),
-            image: car.imagePath != null
-                ? DecorationImage(
-                    image: FileImage(File(car.imagePath!)),
-                    fit: BoxFit.cover,
-                  )
-                : null,
-          ),
-          child: Stack(
-            children: [
-              if (car.imagePath != null)
-                Positioned.fill(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(32),
-                      gradient: AppGradients.photoScrim,
+            child: Stack(
+              children: [
+                if (hasPhoto)
+                  Positioned.fill(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: AppGradients.photoScrim,
+                      ),
                     ),
                   ),
-                ),
-              if (car.imagePath == null)
-                Center(
-                  child: Icon(
-                    Icons.directions_car_filled_rounded,
-                    size: 64,
-                    color: AppColors.textPrimary.withValues(alpha: 0.15),
+                if (!hasPhoto)
+                  Center(
+                    child: Icon(
+                      Icons.directions_car_filled_rounded,
+                      size: 64,
+                      color: AppColors.textPrimary.withValues(alpha: 0.15),
+                    ),
                   ),
-                ),
-              Positioned(
-                right: 12,
-                bottom: 12,
-                child: Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: AppColors.bgDark.withValues(alpha: 0.7),
+                // Камера — отдельное действие: смотреть и менять фото
+                // теперь не одно и то же.
+                Positioned(
+                  right: 12,
+                  bottom: 12,
+                  child: InkWell(
+                    onTap: () => _changeCarPhoto(car),
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: AppColors.mainPlum.withValues(alpha: 0.4),
+                    child: Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: AppColors.bgDark.withValues(alpha: 0.7),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(
+                        hasPhoto
+                            ? Icons.photo_camera_back_rounded
+                            : Icons.add_a_photo_rounded,
+                        color: AppColors.textPrimary,
+                        size: 16,
+                      ),
                     ),
                   ),
-                  child: const Icon(
-                    Icons.photo_camera_rounded,
-                    color: AppColors.textPrimary,
-                    size: 16,
-                  ),
                 ),
-              ),
-            ],
+                if (hasPhoto)
+                  Positioned(
+                    left: 12,
+                    bottom: 12,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.bgDark.withValues(alpha: 0.6),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.zoom_in_rounded,
+                            color: AppColors.textPrimary.withValues(alpha: 0.8),
+                            size: 13,
+                          ),
+                          const SizedBox(width: 5),
+                          Text(
+                            'РАЗГЛЯДЕТЬ',
+                            style: TextStyle(
+                              color: AppColors.textPrimary.withValues(
+                                alpha: 0.8,
+                              ),
+                              fontSize: 9,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 0.6,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       ),
