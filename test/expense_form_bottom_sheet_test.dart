@@ -56,4 +56,24 @@ void main() {
 
     expect(saved!.cost, 250);
   });
+
+  testWidgets('сумма с копейками сохраняется как 20.5', (tester) async {
+    tester.view.physicalSize = const Size(420, 1400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    ExpenseEntity? saved;
+    await tester.pumpWidget(_wrap((expense) => saved = expense));
+    await tester.pump();
+
+    await tester.enterText(find.byType(TextFormField).at(0), 'Замена колодок');
+    await tester.enterText(find.byType(TextFormField).at(1), '20,50');
+    await tester.tap(find.text('СОХРАНИТЬ ИЗМЕНЕНИЯ'));
+    await tester.pump();
+
+    expect(saved!.cost, 20.5);
+  });
 }

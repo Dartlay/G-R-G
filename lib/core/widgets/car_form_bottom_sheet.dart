@@ -1,5 +1,6 @@
 import 'dart:ui';
 import 'package:car_list/core/theme/app_theme.dart';
+import 'package:car_list/core/utils/number_input_formatters.dart';
 import 'package:flutter/material.dart';
 
 import 'app_button.dart';
@@ -130,7 +131,10 @@ class _CarFormBottomSheetState extends State<CarFormBottomSheet> {
                   child: AppTextField(
                     label: 'Объем мотора (L)',
                     controller: _volumeController,
-                    keyboardType: TextInputType.number,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    inputFormatters: engineVolumeInputFormatters,
                     icon: Icons.speed_rounded,
                   ),
                 ),

@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:car_list/core/theme/app_theme.dart';
+import 'package:car_list/core/utils/money_format.dart';
 import 'package:car_list/core/widgets/app_confirm_dialog.dart';
 import 'package:car_list/core/widgets/app_toast.dart';
 import 'package:flutter/material.dart';
@@ -171,7 +172,7 @@ class ExpenseTile extends StatelessWidget {
   static String _amountLabel(ExpenseEntity expense, bool isService) {
     final double? cost = expense.cost;
     if (cost == null) return 'БЕЗ СУММЫ';
-    return '${isService ? "" : "+ "}${cost.toStringAsFixed(0)} BYN';
+    return '${isService ? "" : "+ "}${formatMoney(cost)} BYN';
   }
 
   List<PopupMenuEntry<String>> _menuItems() {

@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:car_list/core/theme/app_theme.dart';
+import 'package:car_list/core/utils/money_format.dart';
 import 'package:car_list/features/car_expenses/domain/entities/expense_entity.dart';
 import 'package:car_list/features/car_expenses/presentation/bloc/garage_bloc.dart';
 import 'package:car_list/features/car_expenses/presentation/bloc/garage_event.dart';
@@ -110,7 +111,7 @@ class ExpenseDetailsSheet extends StatelessWidget {
             Text(
               expense.cost == null
                   ? 'Сумма не указана'
-                  : '${numberFormatter.format(expense.cost)} BYN',
+                  : '${formatMoney(expense.cost!)} BYN',
               style: TextStyle(
                 color: expense.cost == null
                     ? AppColors.textSecondary.withValues(alpha: 0.7)

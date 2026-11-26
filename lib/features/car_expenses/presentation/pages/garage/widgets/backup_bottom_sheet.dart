@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui';
+import 'package:car_list/core/services/backup_archive_service.dart';
 import 'package:car_list/core/theme/app_theme.dart';
 import 'package:car_list/core/widgets/app_toast.dart';
 import 'package:car_list/features/car_expenses/presentation/bloc/garage_bloc.dart';
@@ -17,46 +19,45 @@ class BackupBottomSheet extends StatelessWidget {
 
   const BackupBottomSheet({super.key, required this.garageState});
 
+  /// Экспорт: JSON + все фото в одном zip-архиве.
+  /// Без этого после импорта на другом устройстве картинки были бы битыми.
   void _executeExport(BuildContext context) async {
     try {
       final String rawJson = await context
           .read<GarageBloc>()
           .repository
           .exportBackupToString();
+      final Uint8List archiveBytes = await BackupArchiveService.buildArchive(
+        rawJson,
+      );
 
       if (!context.mounted) return;
 
       if (Platform.isMacOS || Platform.isWindows) {
         final String? outputFile = await FilePicker.platform.saveFile(
           dialogTitle: 'Выбери место для сохранения бэкапа гаража',
-          fileName: 'garage_backup.json',
+          fileName: 'garage_backup.zip',
           type: FileType.custom,
-          allowedExtensions: ['json'],
+          allowedExtensions: ['zip'],
         );
 
         if (outputFile != null) {
-          String finalPath = outputFile;
-          if (!finalPath.endsWith('.json')) {
-            finalPath = '$finalPath.json';
-          }
-          final file = File(finalPath);
-          await file.writeAsString(rawJson);
+          final String finalPath = outputFile.endsWith('.zip')
+              ? outputFile
+              : '$outputFile.zip';
+          await File(finalPath).writeAsBytes(archiveBytes);
           if (context.mounted) {
-            // 🔥 Поп-ап на успешный экспорт
-            AppToast.show(
-              context,
-              message: 'Бэкап успешно сохранен на диск епта! 📁',
-            );
+            AppToast.show(context, message: 'Бэкап с фото сохранён в ZIP 📁');
           }
         }
-      } else if (Platform.isAndroid) {
-        final tempDir = await getTemporaryDirectory();
-        final tempFile = File('${tempDir.path}/garage_backup.json');
-        await tempFile.writeAsString(rawJson);
+      } else {
+        final Directory tempDir = await getTemporaryDirectory();
+        final File tempFile = File('${tempDir.path}/garage_backup.zip');
+        await tempFile.writeAsBytes(archiveBytes);
 
         await Share.shareXFiles([
           XFile(tempFile.path),
-        ], text: 'Резервная копия моего автопарка G-R-G');
+        ], text: 'Резервная копия моего автопарка G-R-G (JSON + фото)');
       }
     } catch (e) {
       if (context.mounted) {
@@ -73,7 +74,7 @@ class BackupBottomSheet extends StatelessWidget {
     try {
       final FilePickerResult? result = await FilePicker.platform.pickFiles(
         type: FileType.custom,
-        allowedExtensions: ['json'],
+        allowedExtensions: ['zip', 'json'],
         withData: true,
       );
 
@@ -88,18 +89,20 @@ class BackupBottomSheet extends StatelessWidget {
         return;
       }
 
-      String rawJson = '';
+      final PlatformFile pickedFile = result.files.single;
+      final Uint8List bytes =
+          pickedFile.bytes ?? await File(pickedFile.path!).readAsBytes();
 
-      if (result.files.single.bytes != null) {
-        rawJson = utf8.decode(result.files.single.bytes!);
-      } else if (result.files.single.path != null) {
-        final file = File(result.files.single.path!);
-        rawJson = await file.readAsString();
-      }
-
-      if (rawJson.trim().isEmpty) {
+      if (bytes.isEmpty) {
         throw Exception("Выбранный файл пуст. Нечего импортировать епт.");
       }
+
+      // ZIP (новый формат с фото) и обычный JSON (старые бэкапы)
+      // разбираются одним сервисом.
+      final RestoredBackup restored = await BackupArchiveService.readArchive(
+        bytes,
+      );
+      final String rawJson = restored.rawJson;
 
       final Map<String, dynamic> checkJson = jsonDecode(rawJson);
 
@@ -111,18 +114,17 @@ class BackupBottomSheet extends StatelessWidget {
       if (context.mounted) {
         context.read<GarageBloc>().add(ImportBackupEvent(rawJson: rawJson));
 
-        // 🔥 Поп-ап на успешный импорт (показываем ДО закрытия шторки, иначе
-        // контекст шторки уже мёртв и тост не отрисуется)
         AppToast.show(
           context,
-          message: 'База данных успешно синхронизирована Ептить ! ⚡',
+          message: restored.restoredPhotos > 0
+              ? 'Импорт готов: фото восстановлено — ${restored.restoredPhotos} ⚡'
+              : 'База данных успешно синхронизирована Ептить ! ⚡',
         );
 
         Navigator.pop(context); // Теперь плавно закрываем шторку
       }
     } catch (e) {
       if (context.mounted) {
-        // 🔥 Поп-ап на ошибку импорта
         AppToast.show(
           context,
           message: 'Ошибка: ${e.toString().replaceAll("Exception: ", "")}',
@@ -183,7 +185,7 @@ class BackupBottomSheet extends StatelessWidget {
                 ),
               ),
               subtitle: const Text(
-                'Сохранить все машины, расходы и ТО в файл JSON',
+                'Машины, расходы, ТО и все фото — в одном ZIP-файле',
                 style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
               ),
               onTap: () => _executeExport(context),
@@ -203,7 +205,7 @@ class BackupBottomSheet extends StatelessWidget {
                 ),
               ),
               subtitle: const Text(
-                'Загрузить автопарк из существующего файла бэкапа',
+                'ZIP или старый JSON: фото вернутся вместе с записями',
                 style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
               ),
               onTap: () => _executeImport(context),

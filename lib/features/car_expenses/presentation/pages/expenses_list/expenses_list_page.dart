@@ -1,6 +1,7 @@
 import 'dart:ui';
 import 'package:car_list/core/router/app_routes.dart';
 import 'package:car_list/core/theme/app_theme.dart';
+import 'package:car_list/core/utils/money_format.dart';
 import 'package:car_list/core/widgets/app_animated_bg.dart';
 import 'package:car_list/core/widgets/app_flexible_appbar.dart';
 import 'package:car_list/core/widgets/app_button.dart';
@@ -201,7 +202,7 @@ class _ExpensesListPageState extends State<ExpensesListPage> {
                                     if (serviceSum > 0)
                                       Text(
                                         'в т.ч. сервис: '
-                                        '${serviceSum.toStringAsFixed(0)} BYN',
+                                        '${formatMoney(serviceSum)} BYN',
                                         style: TextStyle(
                                           color: AppColors.accentOrange
                                               .withValues(alpha: 0.9),
@@ -212,7 +213,7 @@ class _ExpensesListPageState extends State<ExpensesListPage> {
                                   ],
                                 ),
                                 Text(
-                                  '${totalSum.toStringAsFixed(0)} BYN',
+                                  '${formatMoney(totalSum)} BYN',
                                   style: const TextStyle(
                                     color: AppColors.emerald,
                                     fontSize: 22,

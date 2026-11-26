@@ -1,5 +1,6 @@
 import 'dart:ui';
 import 'package:car_list/core/theme/app_theme.dart';
+import 'package:car_list/core/utils/number_input_formatters.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'app_button.dart';
@@ -199,7 +200,10 @@ class _ExpenseFormBottomSheetState extends State<ExpenseFormBottomSheet> {
                     child: AppTextField(
                       label: 'Стоимость (BYN) — необяз.',
                       controller: _costController,
-                      keyboardType: TextInputType.number,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      inputFormatters: moneyInputFormatters,
                       icon: Icons.payments_rounded,
                     ),
                   ),
@@ -218,7 +222,10 @@ class _ExpenseFormBottomSheetState extends State<ExpenseFormBottomSheet> {
               AppTextField(
                 label: 'Стоимость (BYN)',
                 controller: _costController,
-                keyboardType: TextInputType.number,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                inputFormatters: moneyInputFormatters,
                 icon: Icons.payments_rounded,
               ),
 

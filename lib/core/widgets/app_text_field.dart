@@ -1,5 +1,7 @@
 import 'package:car_list/core/theme/app_theme.dart';
+import 'package:car_list/core/utils/number_input_formatters.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 class AppTextField extends StatelessWidget {
   final String label;
@@ -7,13 +9,24 @@ class AppTextField extends StatelessWidget {
   final TextInputType keyboardType;
   final IconData? icon;
 
+  /// Ограничения ввода. Если не переданы, для числовой клавиатуры
+  /// автоматически разрешаем только цифры — буквы в пробег не пролезут.
+  final List<TextInputFormatter>? inputFormatters;
+
   const AppTextField({
     super.key,
     required this.label,
     required this.controller,
     this.keyboardType = TextInputType.text,
     this.icon,
+    this.inputFormatters,
   });
+
+  List<TextInputFormatter> get _effectiveFormatters {
+    if (inputFormatters != null) return inputFormatters!;
+    if (keyboardType == TextInputType.number) return integerInputFormatters;
+    return const <TextInputFormatter>[];
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -33,6 +46,7 @@ class AppTextField extends StatelessWidget {
         TextFormField(
           controller: controller,
           keyboardType: keyboardType,
+          inputFormatters: _effectiveFormatters,
           style: const TextStyle(
             color: AppColors.textPrimary,
             fontSize: 16,
