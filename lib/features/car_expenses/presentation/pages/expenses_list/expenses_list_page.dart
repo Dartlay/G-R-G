@@ -2,6 +2,7 @@ import 'dart:ui';
 import 'package:car_list/core/router/app_routes.dart';
 import 'package:car_list/core/theme/app_theme.dart';
 import 'package:car_list/core/utils/money_format.dart';
+import 'package:car_list/core/widgets/month_filter_bar.dart';
 import 'package:car_list/core/widgets/app_animated_bg.dart';
 import 'package:car_list/core/widgets/app_flexible_appbar.dart';
 import 'package:car_list/core/widgets/app_button.dart';
@@ -26,6 +27,9 @@ class ExpensesListPage extends StatefulWidget {
 class _ExpensesListPageState extends State<ExpensesListPage> {
   final ScrollController _scrollController = ScrollController();
   double _scrollOffset = 0.0;
+
+  /// null — показываем всё, иначе только выбранный месяц.
+  DateTime? _selectedMonth;
 
   @override
   void initState() {
@@ -89,29 +93,42 @@ class _ExpensesListPageState extends State<ExpensesListPage> {
         child: BlocBuilder<GarageBloc, GarageState>(
           builder: (context, state) {
             if (state is GarageLoaded) {
-              final carExpenses =
-                  state.allExpenses
+              final List<ExpenseEntity> carRecords = state.allExpenses
+                  .where((e) => e.carId == widget.carId)
+                  .toList();
+
+              // Месяцы берём из записей, а не из календаря: пустые не нужны.
+              final List<DateTime> months = monthsFromDates(
+                carRecords.map((e) => e.date),
+              );
+
+              final List<ExpenseEntity> carExpenses =
+                  carRecords
                       .where(
                         (e) =>
-                            e.carId == widget.carId &&
-                            e.type == ExpenseType.regular,
+                            e.type == ExpenseType.regular &&
+                            isInMonth(e.date, _selectedMonth),
                       )
                       .toList()
                     ..sort((a, b) => b.date.compareTo(a.date));
 
               // ТО и ремонт — тоже деньги: итог считаем по всем записям,
               // иначе суммы на вкладках «Сервис» и «Расходы» расходятся.
-              final double serviceSum = state.allExpenses
+              final double serviceSum = carRecords
                   .where(
                     (e) =>
-                        e.carId == widget.carId &&
-                        e.type == ExpenseType.service,
+                        e.type == ExpenseType.service &&
+                        isInMonth(e.date, _selectedMonth),
                   )
                   .fold(0.0, (sum, item) => sum + item.costOrZero);
 
               final double totalSum =
                   carExpenses.fold(0.0, (sum, item) => sum + item.costOrZero) +
                   serviceSum;
+
+              final String totalLabel = _selectedMonth == null
+                  ? 'ОБЩИЕ РАСХОДЫ:'
+                  : 'ЗА ${monthFullLabel(_selectedMonth!)}:';
 
               return Stack(
                 children: [
@@ -121,13 +138,35 @@ class _ExpensesListPageState extends State<ExpensesListPage> {
                       physics: const BouncingScrollPhysics(),
                       slivers: [
                         const SliverToBoxAdapter(child: SizedBox(height: 140)),
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: EdgeInsets.fromLTRB(
+                              isDesktop
+                                  ? MediaQuery.of(context).size.width * 0.2
+                                  : 24,
+                              0,
+                              isDesktop
+                                  ? MediaQuery.of(context).size.width * 0.2
+                                  : 24,
+                              12,
+                            ),
+                            child: MonthFilterBar(
+                              months: months,
+                              selected: _selectedMonth,
+                              onSelected: (month) =>
+                                  setState(() => _selectedMonth = month),
+                            ),
+                          ),
+                        ),
                         if (carExpenses.isEmpty)
-                          const SliverFillRemaining(
+                          SliverFillRemaining(
                             hasScrollBody: false,
                             child: Center(
                               child: Text(
-                                'Траты по нулям епта.',
-                                style: TextStyle(
+                                _selectedMonth == null
+                                    ? 'Траты по нулям епта.'
+                                    : 'За этот месяц трат нет.',
+                                style: const TextStyle(
                                   color: AppColors.textSecondary,
                                   fontSize: 16,
                                 ),
@@ -187,31 +226,37 @@ class _ExpensesListPageState extends State<ExpensesListPage> {
                             child: Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    const Text(
-                                      'ОБЩИЕ РАСХОДЫ:',
-                                      style: TextStyle(
-                                        color: AppColors.textSecondary,
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                    if (serviceSum > 0)
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
                                       Text(
-                                        'в т.ч. сервис: '
-                                        '${formatMoney(serviceSum)} BYN',
-                                        style: TextStyle(
-                                          color: AppColors.accentOrange
-                                              .withValues(alpha: 0.9),
-                                          fontSize: 10,
+                                        totalLabel,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          color: AppColors.textSecondary,
+                                          fontSize: 13,
                                           fontWeight: FontWeight.bold,
                                         ),
                                       ),
-                                  ],
+                                      if (serviceSum > 0)
+                                        Text(
+                                          'в т.ч. сервис: '
+                                          '${formatMoney(serviceSum)} BYN',
+                                          style: TextStyle(
+                                            color: AppColors.accentOrange
+                                                .withValues(alpha: 0.9),
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                    ],
+                                  ),
                                 ),
+                                const SizedBox(width: 12),
                                 Text(
                                   '${formatMoney(totalSum)} BYN',
                                   style: const TextStyle(

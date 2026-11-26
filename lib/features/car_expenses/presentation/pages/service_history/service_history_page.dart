@@ -2,6 +2,9 @@ import 'dart:ui';
 
 import 'package:car_list/core/router/app_routes.dart';
 import 'package:car_list/core/theme/app_theme.dart';
+import 'package:car_list/core/utils/money_format.dart';
+import 'package:car_list/core/widgets/app_glass_card.dart';
+import 'package:car_list/core/widgets/month_filter_bar.dart';
 import 'package:car_list/core/widgets/app_animated_bg.dart';
 import 'package:car_list/core/widgets/app_flexible_appbar.dart';
 import 'package:car_list/core/widgets/app_button.dart';
@@ -31,6 +34,9 @@ class ServiceHistoryPage extends StatefulWidget {
 class _ServiceHistoryPageState extends State<ServiceHistoryPage> {
   final ScrollController _scrollController = ScrollController();
   double _scrollOffset = 0.0;
+
+  /// null — вся история, иначе только выбранный месяц.
+  DateTime? _selectedMonth;
 
   @override
   void initState() {
@@ -101,17 +107,28 @@ class _ServiceHistoryPageState extends State<ServiceHistoryPage> {
                   .where((c) => c.id == widget.carId)
                   .firstOrNull;
 
-              final serviceRecords =
-                  state.allExpenses
-                      .where(
-                        (e) =>
-                            e.carId == widget.carId &&
-                            e.type == ExpenseType.service,
-                      )
+              final List<ExpenseEntity> allServiceRecords = state.allExpenses
+                  .where(
+                    (e) =>
+                        e.carId == widget.carId &&
+                        e.type == ExpenseType.service,
+                  )
+                  .toList();
+
+              final List<DateTime> months = monthsFromDates(
+                allServiceRecords.map((e) => e.date),
+              );
+
+              final List<ExpenseEntity> serviceRecords =
+                  allServiceRecords
+                      .where((e) => isInMonth(e.date, _selectedMonth))
                       .toList()
-                    ..sort(
-                      (a, b) => b.date.compareTo(a.date),
-                    ); // Хронология по дате
+                    ..sort((a, b) => b.date.compareTo(a.date));
+
+              final double monthSum = serviceRecords.fold(
+                0.0,
+                (sum, item) => sum + item.costOrZero,
+              );
 
               if (car == null) {
                 return const Center(
@@ -129,14 +146,92 @@ class _ServiceHistoryPageState extends State<ServiceHistoryPage> {
                       slivers: [
                         const SliverToBoxAdapter(child: SizedBox(height: 140)),
 
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: EdgeInsets.fromLTRB(
+                              isDesktop
+                                  ? MediaQuery.of(context).size.width * 0.2
+                                  : 24,
+                              0,
+                              isDesktop
+                                  ? MediaQuery.of(context).size.width * 0.2
+                                  : 24,
+                              12,
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                MonthFilterBar(
+                                  months: months,
+                                  selected: _selectedMonth,
+                                  accent: AppColors.accentOrange,
+                                  onSelected: (month) =>
+                                      setState(() => _selectedMonth = month),
+                                ),
+                                const SizedBox(height: 12),
+                                AppGlassCard(
+                                  accent: AppColors.accentOrange,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                    vertical: 14,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        Icons.build_circle_rounded,
+                                        color: AppColors.accentOrange,
+                                        size: 20,
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              _selectedMonth == null
+                                                  ? 'ЗА ВСЁ ВРЕМЯ'
+                                                  : 'ЗА ${monthFullLabel(_selectedMonth!)}',
+                                              style: TextStyle(
+                                                color: AppColors.textSecondary
+                                                    .withValues(alpha: 0.75),
+                                                fontSize: 10,
+                                                fontWeight: FontWeight.bold,
+                                                letterSpacing: 0.8,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              '${formatMoney(monthSum)} BYN • '
+                                              '${serviceRecords.length} записей',
+                                              style: const TextStyle(
+                                                color: AppColors.textPrimary,
+                                                fontSize: 15,
+                                                fontWeight: FontWeight.w900,
+                                                fontFamily: 'Courier',
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+
                         if (serviceRecords.isEmpty)
-                          const SliverFillRemaining(
+                          SliverFillRemaining(
                             hasScrollBody: false,
                             child: Center(
                               child: Text(
-                                'Сервисная книжка пуста епта.\nЗапиши первое ТО!',
+                                _selectedMonth == null
+                                    ? 'Сервисная книжка пуста епта.\nЗапиши первое ТО!'
+                                    : 'За этот месяц записей ТО нет.',
                                 textAlign: TextAlign.center,
-                                style: TextStyle(
+                                style: const TextStyle(
                                   color: AppColors.textSecondary,
                                   fontSize: 16,
                                 ),

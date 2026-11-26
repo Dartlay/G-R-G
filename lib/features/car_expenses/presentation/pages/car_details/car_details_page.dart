@@ -5,12 +5,15 @@ import 'package:car_list/core/router/app_routes.dart';
 import 'package:car_list/core/theme/app_theme.dart';
 import 'package:car_list/core/widgets/app_animated_bg.dart';
 import 'package:car_list/core/widgets/app_flexible_appbar.dart';
+import 'package:car_list/core/utils/money_format.dart';
 import 'package:car_list/core/widgets/app_glass_card.dart';
+import 'package:car_list/core/widgets/month_filter_bar.dart';
 import 'package:car_list/core/widgets/app_photo_viewer.dart';
 import 'package:car_list/core/widgets/app_photo_picker.dart';
 import 'package:car_list/core/widgets/app_toast.dart';
 import 'package:car_list/core/widgets/odometer_bottom_sheet.dart';
 import 'package:car_list/features/car_expenses/domain/entities/car_entity.dart';
+import 'package:car_list/features/car_expenses/domain/entities/expense_entity.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -111,7 +114,10 @@ class _CarDetailsPageState extends State<CarDetailsPage> {
                                       ),
                                       const SizedBox(width: 40),
                                       Expanded(
-                                        child: _buildCarSpecsAndMenu(car),
+                                        child: _buildCarSpecsAndMenu(
+                                          car,
+                                          state.allExpenses,
+                                        ),
                                       ),
                                     ],
                                   )
@@ -121,7 +127,10 @@ class _CarDetailsPageState extends State<CarDetailsPage> {
                                     children: [
                                       _buildCarImage(car),
                                       const SizedBox(height: 24),
-                                      _buildCarSpecsAndMenu(car),
+                                      _buildCarSpecsAndMenu(
+                                        car,
+                                        state.allExpenses,
+                                      ),
                                     ],
                                   ),
                           ),
@@ -300,7 +309,7 @@ class _CarDetailsPageState extends State<CarDetailsPage> {
     AppToast.show(context, message: 'Фото обновлено');
   }
 
-  Widget _buildCarSpecsAndMenu(CarEntity car) {
+  Widget _buildCarSpecsAndMenu(CarEntity car, List<ExpenseEntity> allExpenses) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -479,6 +488,8 @@ class _CarDetailsPageState extends State<CarDetailsPage> {
             ),
           ],
         ),
+        const SizedBox(height: 14),
+        _MonthlySpendCard(carId: car.id, allExpenses: allExpenses),
       ],
     );
   }
@@ -530,6 +541,103 @@ class _CarDetailsPageState extends State<CarDetailsPage> {
             message: mileage == 0 ? 'Одометр сброшен в 0' : 'Пробег обновлён',
           );
         },
+      ),
+    );
+  }
+}
+
+/// Сколько ушло на машину в этом месяце и как это к прошлому месяцу.
+class _MonthlySpendCard extends StatelessWidget {
+  final String carId;
+  final List<ExpenseEntity> allExpenses;
+
+  const _MonthlySpendCard({required this.carId, required this.allExpenses});
+
+  @override
+  Widget build(BuildContext context) {
+    final DateTime now = DateTime.now();
+    final DateTime thisMonth = monthStart(now);
+    final DateTime previousMonth = DateTime(now.year, now.month - 1);
+
+    double sumForMonth(DateTime month) => allExpenses
+        .where((e) => e.carId == carId && isInMonth(e.date, month))
+        .fold(0.0, (sum, e) => sum + e.costOrZero);
+
+    final double current = sumForMonth(thisMonth);
+    final double previous = sumForMonth(previousMonth);
+    final int records = allExpenses
+        .where((e) => e.carId == carId && isInMonth(e.date, thisMonth))
+        .length;
+
+    String? trend;
+    if (previous > 0) {
+      final double diff = (current - previous) / previous * 100;
+      trend =
+          '${diff >= 0 ? '+' : '−'}${diff.abs().toStringAsFixed(0)}% '
+          'к прошлому месяцу';
+    }
+
+    return AppGlassCard(
+      accent: AppColors.emerald,
+      radius: 20,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      onTap: () => context.goNamed(
+        AppRoutes.expenses.name,
+        pathParameters: {'carId': carId},
+      ),
+      child: Row(
+        children: [
+          Icon(
+            Icons.calendar_month_rounded,
+            color: AppColors.emerald,
+            size: 20,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'В ЭТОМ МЕСЯЦЕ • $records записей',
+                  style: TextStyle(
+                    color: AppColors.textSecondary.withValues(alpha: 0.7),
+                    fontSize: 10,
+                    fontWeight: FontWeight.bold,
+                    letterSpacing: 0.6,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '${formatMoney(current)} BYN',
+                  style: TextStyle(
+                    color: current > 0
+                        ? AppColors.emerald
+                        : AppColors.textSecondary.withValues(alpha: 0.7),
+                    fontSize: 18,
+                    fontWeight: FontWeight.w900,
+                    fontFamily: 'Courier',
+                  ),
+                ),
+                if (trend != null) ...{
+                  const SizedBox(height: 2),
+                  Text(
+                    trend,
+                    style: TextStyle(
+                      color: AppColors.textSecondary.withValues(alpha: 0.6),
+                      fontSize: 10,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                },
+              ],
+            ),
+          ),
+          Icon(
+            Icons.chevron_right_rounded,
+            color: AppColors.textSecondary.withValues(alpha: 0.5),
+            size: 20,
+          ),
+        ],
       ),
     );
   }
