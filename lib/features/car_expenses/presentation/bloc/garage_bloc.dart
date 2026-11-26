@@ -4,6 +4,9 @@ import '../../domain/usecases/add_expense_usecase.dart';
 import 'garage_event.dart';
 import 'garage_state.dart';
 import '../../domain/entities/car_entity.dart';
+import '../../domain/entities/expense_entity.dart';
+import '../../domain/entities/odometer_reading_entity.dart';
+import '../../domain/entities/tech_document_entity.dart';
 
 class GarageBloc extends Bloc<GarageEvent, GarageState> {
   final GarageRepository _repository;
@@ -28,6 +31,11 @@ class GarageBloc extends Bloc<GarageEvent, GarageState> {
     on<MarkOilChangeEvent>(_onMarkOilChange);
     on<UpdateCarPhotoEvent>(_onUpdateCarPhoto);
     on<DeleteExpenseEvent>(_onDeleteExpense);
+    on<AddOdometerReadingEvent>(_onAddOdometerReading);
+    on<DeleteOdometerReadingEvent>(_onDeleteOdometerReading);
+    on<AddTechDocumentEvent>(_onAddTechDocument);
+    on<UpdateTechDocumentEvent>(_onUpdateTechDocument);
+    on<DeleteTechDocumentEvent>(_onDeleteTechDocument);
     on<DeleteCarEvent>(_onDeleteCar);
     on<ExportBackupEvent>(_onExportBackup);
     on<ImportBackupEvent>(_onImportBackup);
@@ -77,6 +85,22 @@ class GarageBloc extends Bloc<GarageEvent, GarageState> {
     return updatedCars;
   }
 
+  /// Собирает новый GarageLoaded, сохраняя списки, которые событие не трогает.
+  static GarageLoaded _loaded({
+    required GarageLoaded from,
+    List<CarEntity>? cars,
+    List<ExpenseEntity>? expenses,
+    List<OdometerReadingEntity>? odometer,
+    List<TechDocumentEntity>? documents,
+  }) {
+    return GarageLoaded(
+      cars: cars ?? from.cars,
+      allExpenses: expenses ?? from.allExpenses,
+      odometerReadings: odometer ?? from.odometerReadings,
+      documents: documents ?? from.documents,
+    );
+  }
+
   Future<void> _onLoadGarage(
     LoadGarageEvent event,
     Emitter<GarageState> emit,
@@ -85,7 +109,16 @@ class GarageBloc extends Bloc<GarageEvent, GarageState> {
     try {
       final cars = await _repository.getCars();
       final expenses = await _repository.getAllExpenses();
-      emit(GarageLoaded(cars: cars, allExpenses: expenses));
+      final odometer = await _repository.getOdometerReadings();
+      final documents = await _repository.getDocuments();
+      emit(
+        GarageLoaded(
+          cars: cars,
+          allExpenses: expenses,
+          odometerReadings: odometer,
+          documents: documents,
+        ),
+      );
     } catch (e) {
       emit(
         const GarageError(message: "Не удалось загрузить данные твоего гаража"),
@@ -113,12 +146,7 @@ class GarageBloc extends Bloc<GarageEvent, GarageState> {
           updatedCars.add(event.car); // Создание
         }
 
-        emit(
-          GarageLoaded(
-            cars: updatedCars,
-            allExpenses: currentState.allExpenses,
-          ),
-        );
+        emit(_loaded(from: currentState, cars: updatedCars));
       } catch (e) {
         // Не теряем уже загруженные данные: откатываемся к прежнему стейту,
         // иначе страницы без обработки GarageError навсегда зависнут на лоадере.
@@ -136,9 +164,9 @@ class GarageBloc extends Bloc<GarageEvent, GarageState> {
       try {
         await _addExpenseUseCase(event.expense);
         emit(
-          GarageLoaded(
-            cars: currentState.cars,
-            allExpenses: [...currentState.allExpenses, event.expense],
+          _loaded(
+            from: currentState,
+            expenses: [...currentState.allExpenses, event.expense],
           ),
         );
       } catch (_) {
@@ -160,9 +188,7 @@ class GarageBloc extends Bloc<GarageEvent, GarageState> {
               ? event.expense
               : e;
         }).toList();
-        emit(
-          GarageLoaded(cars: currentState.cars, allExpenses: updatedExpenses),
-        );
+        emit(_loaded(from: currentState, expenses: updatedExpenses));
       } catch (_) {
         emit(currentState);
       }
@@ -193,12 +219,7 @@ class GarageBloc extends Bloc<GarageEvent, GarageState> {
         );
         if (updatedCars == null) return;
 
-        emit(
-          GarageLoaded(
-            cars: updatedCars,
-            allExpenses: currentState.allExpenses,
-          ),
-        );
+        emit(_loaded(from: currentState, cars: updatedCars));
       } catch (_) {
         emit(currentState);
       }
@@ -224,12 +245,7 @@ class GarageBloc extends Bloc<GarageEvent, GarageState> {
         );
         if (updatedCars == null) return;
 
-        emit(
-          GarageLoaded(
-            cars: updatedCars,
-            allExpenses: currentState.allExpenses,
-          ),
-        );
+        emit(_loaded(from: currentState, cars: updatedCars));
       } catch (_) {
         emit(currentState);
       }
@@ -249,16 +265,34 @@ class GarageBloc extends Bloc<GarageEvent, GarageState> {
         );
         if (index == -1) return;
 
+        final CarEntity car = currentState.cars[index];
         final updatedCars = await _saveCarAndGetList(
           currentState.cars,
-          _copyCar(currentState.cars[index], currentMileage: event.mileage),
+          _copyCar(car, currentMileage: event.mileage),
         );
         if (updatedCars == null) return;
 
+        // Ручной ввод одометра — это и есть точка истории пробега.
+        // Дубль на тот же километраж не пишем, иначе график засорится.
+        if (car.currentMileage == event.mileage) {
+          emit(_loaded(from: currentState, cars: updatedCars));
+          return;
+        }
+
+        final OdometerReadingEntity reading = OdometerReadingEntity(
+          id: DateTime.now().microsecondsSinceEpoch.toString(),
+          carId: car.id,
+          date: DateTime.now(),
+          mileage: event.mileage,
+        );
+        await _repository.saveOdometerReading(reading);
+
         emit(
-          GarageLoaded(
+          _loaded(
+            from: currentState,
             cars: updatedCars,
-            allExpenses: currentState.allExpenses,
+            odometer: [...currentState.odometerReadings, reading]
+              ..sort((a, b) => a.date.compareTo(b.date)),
           ),
         );
       } catch (_) {
@@ -296,10 +330,135 @@ class GarageBloc extends Bloc<GarageEvent, GarageState> {
         );
         if (updatedCars == null) return;
 
+        emit(_loaded(from: currentState, cars: updatedCars));
+      } catch (_) {
+        emit(currentState);
+      }
+    }
+  }
+
+  /// Новое показание одометра: пишем в историю и обновляем текущий пробег.
+  Future<void> _onAddOdometerReading(
+    AddOdometerReadingEvent event,
+    Emitter<GarageState> emit,
+  ) async {
+    if (state is GarageLoaded) {
+      final currentState = state as GarageLoaded;
+      try {
+        final int index = currentState.cars.indexWhere(
+          (c) => c.id.toString().trim() == event.carId.toString().trim(),
+        );
+        if (index == -1) return;
+
+        final OdometerReadingEntity reading = OdometerReadingEntity(
+          id: DateTime.now().microsecondsSinceEpoch.toString(),
+          carId: event.carId,
+          date: event.date ?? DateTime.now(),
+          mileage: event.mileage,
+        );
+        await _repository.saveOdometerReading(reading);
+
+        final updatedCars = await _saveCarAndGetList(
+          currentState.cars,
+          _copyCar(currentState.cars[index], currentMileage: event.mileage),
+        );
+
+        final List<OdometerReadingEntity> readings = [
+          ...currentState.odometerReadings,
+          reading,
+        ]..sort((a, b) => a.date.compareTo(b.date));
+
         emit(
-          GarageLoaded(
-            cars: updatedCars,
-            allExpenses: currentState.allExpenses,
+          _loaded(
+            from: currentState,
+            cars: updatedCars ?? currentState.cars,
+            odometer: readings,
+          ),
+        );
+      } catch (_) {
+        emit(currentState);
+      }
+    }
+  }
+
+  Future<void> _onDeleteOdometerReading(
+    DeleteOdometerReadingEvent event,
+    Emitter<GarageState> emit,
+  ) async {
+    if (state is GarageLoaded) {
+      final currentState = state as GarageLoaded;
+      try {
+        await _repository.deleteOdometerReading(event.readingId);
+        emit(
+          _loaded(
+            from: currentState,
+            odometer: currentState.odometerReadings
+                .where((r) => r.id != event.readingId)
+                .toList(),
+          ),
+        );
+      } catch (_) {
+        emit(currentState);
+      }
+    }
+  }
+
+  Future<void> _onAddTechDocument(
+    AddTechDocumentEvent event,
+    Emitter<GarageState> emit,
+  ) async {
+    if (state is GarageLoaded) {
+      final currentState = state as GarageLoaded;
+      try {
+        await _repository.saveDocument(event.document);
+        emit(
+          _loaded(
+            from: currentState,
+            documents: [event.document, ...currentState.documents],
+          ),
+        );
+      } catch (_) {
+        emit(currentState);
+      }
+    }
+  }
+
+  Future<void> _onUpdateTechDocument(
+    UpdateTechDocumentEvent event,
+    Emitter<GarageState> emit,
+  ) async {
+    if (state is GarageLoaded) {
+      final currentState = state as GarageLoaded;
+      try {
+        await _repository.saveDocument(event.document);
+        emit(
+          _loaded(
+            from: currentState,
+            documents: currentState.documents
+                .map((d) => d.id == event.document.id ? event.document : d)
+                .toList(),
+          ),
+        );
+      } catch (_) {
+        emit(currentState);
+      }
+    }
+  }
+
+  Future<void> _onDeleteTechDocument(
+    DeleteTechDocumentEvent event,
+    Emitter<GarageState> emit,
+  ) async {
+    if (state is GarageLoaded) {
+      final currentState = state as GarageLoaded;
+      try {
+        await _repository.deleteDocument(event.documentId);
+        emit(
+          _loaded(
+            from: currentState,
+            documents: currentState.documents
+                .where((d) => d.id != event.documentId)
+                .toList(),
           ),
         );
       } catch (_) {
@@ -332,12 +491,7 @@ class GarageBloc extends Bloc<GarageEvent, GarageState> {
         );
         if (updatedCars == null) return;
 
-        emit(
-          GarageLoaded(
-            cars: updatedCars,
-            allExpenses: currentState.allExpenses,
-          ),
-        );
+        emit(_loaded(from: currentState, cars: updatedCars));
       } catch (_) {
         emit(currentState);
       }
@@ -358,9 +512,7 @@ class GarageBloc extends Bloc<GarageEvent, GarageState> {
                   e.id.toString().trim() != event.expenseId.toString().trim(),
             )
             .toList();
-        emit(
-          GarageLoaded(cars: currentState.cars, allExpenses: updatedExpenses),
-        );
+        emit(_loaded(from: currentState, expenses: updatedExpenses));
       } catch (_) {
         emit(currentState);
       }
@@ -385,7 +537,13 @@ class GarageBloc extends Bloc<GarageEvent, GarageState> {
               (e) => e.carId.toString().trim() != event.carId.toString().trim(),
             )
             .toList();
-        emit(GarageLoaded(cars: updatedCars, allExpenses: updatedExpenses));
+        emit(
+          _loaded(
+            from: currentState,
+            cars: updatedCars,
+            expenses: updatedExpenses,
+          ),
+        );
       } catch (_) {
         emit(currentState);
       }
@@ -411,9 +569,18 @@ class GarageBloc extends Bloc<GarageEvent, GarageState> {
       // 2. Читаем свежие, только что импортированные данные
       final cars = await repository.getCars();
       final expenses = await repository.getAllExpenses();
+      final odometer = await repository.getOdometerReadings();
+      final documents = await repository.getDocuments();
 
       // 3. Выкатываем чистый стейт — теперь экран обновится СЕКУНДА В СЕКУНДУ епта!
-      emit(GarageLoaded(cars: cars, allExpenses: expenses));
+      emit(
+        GarageLoaded(
+          cars: cars,
+          allExpenses: expenses,
+          odometerReadings: odometer,
+          documents: documents,
+        ),
+      );
     } catch (e) {
       emit(GarageError(message: e.toString().replaceAll("Exception: ", "")));
     }

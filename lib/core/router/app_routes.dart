@@ -82,6 +82,12 @@ abstract class AppRoutes {
     parent: carDetails,
   );
 
-  // 6) Маслосервис: интервал замены и журнал масла (какое масло, сколько, когда)
+  // 6) Маслосервис: интервал замены и кнопка «масло залито»
   static const AppRoute oilService = AppRoute('oil', parent: carDetails);
+
+  // 7) Одометр: история показаний и график пробега
+  static const AppRoute odometer = AppRoute('odometer', parent: carDetails);
+
+  // 8) Техдокументация: PDF-руководства с поиском по содержимому
+  static const AppRoute documents = AppRoute('documents', parent: carDetails);
 }

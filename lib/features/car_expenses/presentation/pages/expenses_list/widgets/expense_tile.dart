@@ -45,13 +45,31 @@ class ExpenseTile extends StatelessWidget {
           margin: const EdgeInsets.only(bottom: 12),
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: AppColors.surfaceDark,
+            gradient: AppGradients.glass(colorTheme),
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: colorTheme.withValues(alpha: 0.08)),
+            border: Border.all(
+              color: colorTheme.withValues(alpha: 0.22),
+              width: 1.2,
+            ),
+            boxShadow: appShadow(colorTheme, blur: 22, y: 8),
           ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              // Цветная полоса: тип записи считывается мгновенно.
+              Container(
+                width: 3,
+                height: 56,
+                margin: const EdgeInsets.only(right: 12),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [colorTheme, colorTheme.withValues(alpha: 0.15)],
+                  ),
+                  borderRadius: BorderRadius.circular(3),
+                ),
+              ),
               _TileLeading(
                 imagePath: expense.imagePath,
                 color: colorTheme,

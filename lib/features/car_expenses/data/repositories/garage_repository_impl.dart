@@ -1,10 +1,15 @@
 import 'dart:convert';
+import 'dart:io';
 import 'package:car_list/features/car_expenses/domain/repositories/garage_repository.dart';
 import '../../domain/entities/car_entity.dart';
 import '../../domain/entities/expense_entity.dart';
+import '../../domain/entities/odometer_reading_entity.dart';
+import '../../domain/entities/tech_document_entity.dart';
 import '../datasources/garage_local_data_source.dart';
 import '../models/car_model.dart';
 import '../models/expense_model.dart';
+import '../models/odometer_reading_model.dart';
+import '../models/tech_document_model.dart';
 
 class GarageRepositoryImpl implements GarageRepository {
   final GarageLocalDataSource localDataSource;
@@ -138,6 +143,129 @@ class GarageRepositoryImpl implements GarageRepository {
     // чтобы он не тянулся в новых бэкапах.
     data.remove('oilEntries');
 
+    // История одометра и документы уходят вместе с машиной.
+    final List<dynamic> readingsJson = data['odometer'] ?? [];
+    data['odometer'] = readingsJson
+        .where(
+          (json) =>
+              (json as Map<String, dynamic>)['carId'].toString().trim() !=
+              carId.toString().trim(),
+        )
+        .toList();
+
+    final List<dynamic> documentsJson = data['documents'] ?? [];
+    data['documents'] = documentsJson
+        .where(
+          (json) =>
+              (json as Map<String, dynamic>)['carId'].toString().trim() !=
+              carId.toString().trim(),
+        )
+        .toList();
+
+    await localDataSource.saveGarageData(data);
+  }
+
+  @override
+  Future<List<OdometerReadingEntity>> getOdometerReadings() async {
+    final data = await localDataSource.loadGarageData();
+    final List<dynamic> readingsJson = data['odometer'] ?? [];
+    final List<OdometerReadingModel> readings = readingsJson
+        .map((json) => OdometerReadingModel.fromJson(json))
+        .toList();
+    readings.sort((a, b) => a.date.compareTo(b.date));
+    return readings;
+  }
+
+  @override
+  Future<void> saveOdometerReading(OdometerReadingEntity reading) async {
+    final data = await localDataSource.loadGarageData();
+    final List<dynamic> readingsJson = data['odometer'] ?? [];
+    final List<OdometerReadingModel> readings = readingsJson
+        .map((json) => OdometerReadingModel.fromJson(json))
+        .toList();
+
+    final OdometerReadingModel model = OdometerReadingModel.fromEntity(reading);
+    final int index = readings.indexWhere((r) => r.id == reading.id);
+    if (index != -1) {
+      readings[index] = model;
+    } else {
+      readings.add(model);
+    }
+
+    data['odometer'] = readings.map((r) => r.toJson()).toList();
+    await localDataSource.saveGarageData(data);
+  }
+
+  @override
+  Future<void> deleteOdometerReading(String readingId) async {
+    final data = await localDataSource.loadGarageData();
+    final List<dynamic> readingsJson = data['odometer'] ?? [];
+    final List<OdometerReadingModel> readings = readingsJson
+        .map((json) => OdometerReadingModel.fromJson(json))
+        .where((r) => r.id != readingId)
+        .toList();
+
+    data['odometer'] = readings.map((r) => r.toJson()).toList();
+    await localDataSource.saveGarageData(data);
+  }
+
+  @override
+  Future<List<TechDocumentEntity>> getDocuments() async {
+    final data = await localDataSource.loadGarageData();
+    final List<dynamic> documentsJson = data['documents'] ?? [];
+    final List<TechDocumentModel> documents = documentsJson
+        .map((json) => TechDocumentModel.fromJson(json))
+        .toList();
+    documents.sort((a, b) => b.addedAt.compareTo(a.addedAt));
+    return documents;
+  }
+
+  @override
+  Future<void> saveDocument(TechDocumentEntity document) async {
+    final data = await localDataSource.loadGarageData();
+    final List<dynamic> documentsJson = data['documents'] ?? [];
+    final List<TechDocumentModel> documents = documentsJson
+        .map((json) => TechDocumentModel.fromJson(json))
+        .toList();
+
+    final TechDocumentModel model = TechDocumentModel.fromEntity(document);
+    final int index = documents.indexWhere((d) => d.id == document.id);
+    if (index != -1) {
+      documents[index] = model;
+    } else {
+      documents.add(model);
+    }
+
+    data['documents'] = documents.map((d) => d.toJson()).toList();
+    await localDataSource.saveGarageData(data);
+  }
+
+  @override
+  Future<void> deleteDocument(String documentId) async {
+    final data = await localDataSource.loadGarageData();
+    final List<dynamic> documentsJson = data['documents'] ?? [];
+    final List<TechDocumentModel> documents = documentsJson
+        .map((json) => TechDocumentModel.fromJson(json))
+        .toList();
+
+    final List<TechDocumentModel> remaining = documents
+        .where((d) => d.id != documentId)
+        .toList();
+
+    // Файл тоже убираем: иначе документы копятся в памяти навсегда.
+    final TechDocumentModel? removed = documents
+        .where((d) => d.id == documentId)
+        .firstOrNull;
+    if (removed != null) {
+      try {
+        final File file = File(removed.filePath);
+        if (await file.exists()) await file.delete();
+      } catch (_) {
+        // Файл уже удалён или занят — запись всё равно убираем.
+      }
+    }
+
+    data['documents'] = remaining.map((d) => d.toJson()).toList();
     await localDataSource.saveGarageData(data);
   }
 

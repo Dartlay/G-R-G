@@ -7,6 +7,8 @@ import '../../features/car_expenses/presentation/pages/car_details/car_details_p
 import '../../features/car_expenses/presentation/pages/add_car/add_car_page.dart';
 import 'package:car_list/features/car_expenses/presentation/pages/expenses_list/expenses_list_page.dart';
 import 'package:car_list/features/car_expenses/presentation/pages/oil_service/oil_service_page.dart';
+import 'package:car_list/features/car_expenses/presentation/pages/odometer/odometer_page.dart';
+import 'package:car_list/features/car_expenses/presentation/pages/documents/documents_page.dart';
 import 'package:car_list/features/car_expenses/presentation/pages/service_history/service_history_page.dart';
 
 class AppRouter {
@@ -55,6 +57,24 @@ class AppRouter {
                   return ServiceHistoryPage(
                     carId: carId,
                   ); // ⬅️ ЗАМЕНИЛ (если есть)
+                },
+              ),
+              // 7) Одометр: история показаний и график пробега
+              GoRoute(
+                path: AppRoutes.odometer.relativePath,
+                name: AppRoutes.odometer.name,
+                builder: (context, state) {
+                  final carId = state.pathParameters['carId'] ?? '';
+                  return OdometerPage(carId: carId);
+                },
+              ),
+              // 8) Техдокументация: PDF с поиском по содержимому
+              GoRoute(
+                path: AppRoutes.documents.relativePath,
+                name: AppRoutes.documents.name,
+                builder: (context, state) {
+                  final carId = state.pathParameters['carId'] ?? '';
+                  return DocumentsPage(carId: carId);
                 },
               ),
               // 6) Маслосервис: интервал замены и журнал масла (/garage/:carId/oil)

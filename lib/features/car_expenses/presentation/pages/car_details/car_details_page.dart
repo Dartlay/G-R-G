@@ -5,6 +5,7 @@ import 'package:car_list/core/router/app_routes.dart';
 import 'package:car_list/core/theme/app_theme.dart';
 import 'package:car_list/core/widgets/app_animated_bg.dart';
 import 'package:car_list/core/widgets/app_flexible_appbar.dart';
+import 'package:car_list/core/widgets/app_glass_card.dart';
 import 'package:car_list/core/widgets/app_photo_picker.dart';
 import 'package:car_list/core/widgets/app_toast.dart';
 import 'package:car_list/core/widgets/odometer_bottom_sheet.dart';
@@ -199,6 +200,15 @@ class _CarDetailsPageState extends State<CarDetailsPage> {
           ),
           child: Stack(
             children: [
+              if (car.imagePath != null)
+                Positioned.fill(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(32),
+                      gradient: AppGradients.photoScrim,
+                    ),
+                  ),
+                ),
               if (car.imagePath == null)
                 Center(
                   child: Icon(
@@ -324,6 +334,36 @@ class _CarDetailsPageState extends State<CarDetailsPage> {
             ),
           ),
         ),
+        if (car.description != null && car.description!.isNotEmpty) ...[
+          const SizedBox(height: 20),
+          AppGlassCard(
+            accent: AppColors.mainPlum,
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'О МАШИНЕ',
+                  style: TextStyle(
+                    color: AppColors.textSecondary.withValues(alpha: 0.7),
+                    fontSize: 10,
+                    fontWeight: FontWeight.bold,
+                    letterSpacing: 1.0,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  car.description!,
+                  style: TextStyle(
+                    color: AppColors.textPrimary.withValues(alpha: 0.92),
+                    fontSize: 13,
+                    height: 1.45,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
         const SizedBox(height: 32),
 
         const Text(
@@ -340,26 +380,56 @@ class _CarDetailsPageState extends State<CarDetailsPage> {
         Row(
           children: [
             Expanded(
-              child: _buildMenuCard(
+              child: AppQuickAction(
                 title: 'РАСХОДЫ',
                 subtitle: 'Лента трат',
                 icon: Icons.account_balance_wallet_rounded,
-                color: AppColors.mainPlum,
+                accent: AppColors.mainPlum,
                 onTap: () => context.goNamed(
                   AppRoutes.expenses.name,
                   pathParameters: {'carId': car.id},
                 ),
               ),
             ),
-            const SizedBox(width: 16),
+            const SizedBox(width: 14),
             Expanded(
-              child: _buildMenuCard(
-                title: 'СЕРВИСНЫЕ ТO',
+              child: AppQuickAction(
+                title: 'СЕРВИСНЫЕ ТО',
                 subtitle: 'Ремонт и ТО',
                 icon: Icons.build_circle_rounded,
-                color: AppColors.accentOrange,
+                accent: AppColors.accentOrange,
                 onTap: () => context.goNamed(
                   AppRoutes.serviceHistory.name,
+                  pathParameters: {'carId': car.id},
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        Row(
+          children: [
+            Expanded(
+              child: AppQuickAction(
+                title: 'ОДОМЕТР',
+                subtitle: 'История пробега',
+                icon: Icons.speed_rounded,
+                accent: AppColors.emerald,
+                onTap: () => context.goNamed(
+                  AppRoutes.odometer.name,
+                  pathParameters: {'carId': car.id},
+                ),
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: AppQuickAction(
+                title: 'ДОКУМЕНТЫ',
+                subtitle: 'PDF с поиском',
+                icon: Icons.folder_copy_rounded,
+                accent: const Color(0xFF8C5BFF),
+                onTap: () => context.goNamed(
+                  AppRoutes.documents.name,
                   pathParameters: {'carId': car.id},
                 ),
               ),
@@ -417,59 +487,6 @@ class _CarDetailsPageState extends State<CarDetailsPage> {
             message: mileage == 0 ? 'Одометр сброшен в 0' : 'Пробег обновлён',
           );
         },
-      ),
-    );
-  }
-
-  Widget _buildMenuCard({
-    required String title,
-    required String subtitle,
-    required IconData icon,
-    required Color color,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(24),
-      child: Container(
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          color: AppColors.surfaceDark,
-          borderRadius: BorderRadius.circular(24),
-          border: Border.all(color: color.withValues(alpha: 0.2), width: 1.5),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Icon(icon, color: color, size: 26),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              title,
-              style: const TextStyle(
-                color: AppColors.textPrimary,
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                letterSpacing: 0.5,
-              ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              subtitle,
-              style: TextStyle(
-                color: AppColors.textSecondary.withValues(alpha: 0.7),
-                fontSize: 11,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }

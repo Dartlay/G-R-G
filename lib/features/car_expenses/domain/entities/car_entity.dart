@@ -11,6 +11,9 @@ class CarEntity {
   final String? imagePath;
   final String? serviceBookPdfPath;
 
+  /// Свободное описание машины: комплектация, особенности, что сделано.
+  final String? description;
+
   /// Когда масло меняли последний раз. Нужен, чтобы на экране маслосервиса
   /// было видно не только «когда по пробегу», но и «когда по календарю».
   final DateTime? lastOilChangeDate;
@@ -26,6 +29,7 @@ class CarEntity {
     this.oilResetMileage = 0.0, // По дефолту ноль епта
     this.imagePath,
     this.serviceBookPdfPath,
+    this.description,
     this.lastOilChangeDate,
   });
 }

@@ -125,14 +125,20 @@ class BackupArchiveService {
   ) {
     if (restoredPaths.isEmpty) return;
 
-    for (final String key in ['cars', 'expenses']) {
+    for (final String key in ['cars', 'expenses', 'documents']) {
       final List<dynamic> records =
           (data[key] as List<dynamic>?) ?? <dynamic>[];
       for (final dynamic record in records) {
         if (record is! Map<String, dynamic>) continue;
-        final dynamic oldPath = record['imagePath'];
-        if (oldPath is! String) continue;
-        record['imagePath'] = restoredPaths[oldPath];
+        final dynamic oldImagePath = record['imagePath'];
+        if (oldImagePath is String && restoredPaths.containsKey(oldImagePath)) {
+          record['imagePath'] = restoredPaths[oldImagePath];
+        }
+
+        final dynamic oldFilePath = record['filePath'];
+        if (oldFilePath is String && restoredPaths.containsKey(oldFilePath)) {
+          record['filePath'] = restoredPaths[oldFilePath];
+        }
       }
     }
   }
@@ -141,13 +147,17 @@ class BackupArchiveService {
   static List<String> _collectImagePaths(Map<String, dynamic> data) {
     final Set<String> paths = <String>{};
 
-    for (final String key in ['cars', 'expenses']) {
+    for (final String key in ['cars', 'expenses', 'documents']) {
       final List<dynamic> records =
           (data[key] as List<dynamic>?) ?? <dynamic>[];
       for (final dynamic record in records) {
         if (record is! Map<String, dynamic>) continue;
-        final dynamic path = record['imagePath'];
-        if (path is String && path.isNotEmpty) paths.add(path);
+        final dynamic imagePath = record['imagePath'];
+        if (imagePath is String && imagePath.isNotEmpty) paths.add(imagePath);
+
+        // У техдокументации файл — это сам PDF/документ.
+        final dynamic filePath = record['filePath'];
+        if (filePath is String && filePath.isNotEmpty) paths.add(filePath);
       }
     }
 

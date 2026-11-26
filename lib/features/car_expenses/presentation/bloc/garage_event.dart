@@ -1,6 +1,7 @@
 import 'package:car_list/features/car_expenses/domain/entities/expense_entity.dart';
 import 'package:equatable/equatable.dart';
 import '../../domain/entities/car_entity.dart';
+import '../../domain/entities/tech_document_entity.dart';
 
 abstract class GarageEvent extends Equatable {
   const GarageEvent();
@@ -79,6 +80,59 @@ class MarkOilChangeEvent extends GarageEvent {
 
   @override
   List<Object?> get props => [carId, mileage, date];
+}
+
+/// Новое показание одометра: пишем в историю и обновляем текущий пробег.
+class AddOdometerReadingEvent extends GarageEvent {
+  final String carId;
+  final double mileage;
+  final DateTime? date;
+
+  const AddOdometerReadingEvent({
+    required this.carId,
+    required this.mileage,
+    this.date,
+  });
+
+  @override
+  List<Object?> get props => [carId, mileage, date];
+}
+
+class DeleteOdometerReadingEvent extends GarageEvent {
+  final String readingId;
+
+  const DeleteOdometerReadingEvent({required this.readingId});
+
+  @override
+  List<Object?> get props => [readingId];
+}
+
+/// Новый документ в техдокументации машины.
+class AddTechDocumentEvent extends GarageEvent {
+  final TechDocumentEntity document;
+
+  const AddTechDocumentEvent({required this.document});
+
+  @override
+  List<Object?> get props => [document];
+}
+
+class UpdateTechDocumentEvent extends GarageEvent {
+  final TechDocumentEntity document;
+
+  const UpdateTechDocumentEvent({required this.document});
+
+  @override
+  List<Object?> get props => [document];
+}
+
+class DeleteTechDocumentEvent extends GarageEvent {
+  final String documentId;
+
+  const DeleteTechDocumentEvent({required this.documentId});
+
+  @override
+  List<Object?> get props => [documentId];
 }
 
 // Ивент сноса плашки расхода/ТО епта

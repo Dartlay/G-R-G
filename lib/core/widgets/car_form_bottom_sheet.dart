@@ -26,6 +26,7 @@ class _CarFormBottomSheetState extends State<CarFormBottomSheet> {
   final _yearController = TextEditingController();
   final _volumeController = TextEditingController();
   final _mileageController = TextEditingController();
+  final _descriptionController = TextEditingController();
 
   /// Фото машины: путь к файлу в документах приложения.
   String? _imagePath;
@@ -40,6 +41,7 @@ class _CarFormBottomSheetState extends State<CarFormBottomSheet> {
     _volumeController.text = widget.initialCar?.engineVolume.toString() ?? '';
     _mileageController.text =
         widget.initialCar?.currentMileage.toInt().toString() ?? '';
+    _descriptionController.text = widget.initialCar?.description ?? '';
     _imagePath = widget.initialCar?.imagePath;
   }
 
@@ -50,6 +52,7 @@ class _CarFormBottomSheetState extends State<CarFormBottomSheet> {
     _yearController.dispose();
     _volumeController.dispose();
     _mileageController.dispose();
+    _descriptionController.dispose();
     super.dispose();
   }
 
@@ -151,6 +154,14 @@ class _CarFormBottomSheetState extends State<CarFormBottomSheet> {
             ),
             const SizedBox(height: 16),
 
+            AppTextField(
+              label: 'Описание авто',
+              controller: _descriptionController,
+              icon: Icons.notes_rounded,
+              maxLines: 4,
+            ),
+            const SizedBox(height: 16),
+
             AppPhotoField(
               label: 'Фото автомобиля',
               imagePath: _imagePath,
@@ -200,6 +211,9 @@ class _CarFormBottomSheetState extends State<CarFormBottomSheet> {
                     oilInterval: widget.initialCar?.oilInterval ?? 10000.0,
                     oilResetMileage: oilResetMileage,
                     imagePath: _imagePath,
+                    description: _descriptionController.text.trim().isEmpty
+                        ? null
+                        : _descriptionController.text.trim(),
                     serviceBookPdfPath: widget.initialCar?.serviceBookPdfPath,
                     lastOilChangeDate: widget.initialCar?.lastOilChangeDate,
                   );

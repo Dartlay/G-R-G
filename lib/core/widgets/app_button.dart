@@ -54,20 +54,20 @@ class _AppButtonState extends State<AppButton>
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
           decoration: BoxDecoration(
-            color: widget.isSecondary ? Colors.transparent : AppColors.mainPlum,
+            gradient: widget.isSecondary ? null : AppGradients.primary,
+            color: widget.isSecondary ? Colors.transparent : null,
             borderRadius: BorderRadius.circular(16),
             border: widget.isSecondary
-                ? Border.all(color: AppColors.mainPlum, width: 2)
-                : null,
+                ? Border.all(
+                    color: AppColors.mainPlum.withValues(alpha: 0.55),
+                    width: 1.6,
+                  )
+                : Border.all(
+                    color: AppColors.textPrimary.withValues(alpha: 0.16),
+                  ),
             boxShadow: widget.isSecondary
                 ? []
-                : [
-                    BoxShadow(
-                      color: AppColors.mainPlum.withValues(alpha: 0.3),
-                      blurRadius: 12,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
+                : appShadow(AppColors.mainPlum, blur: 26, y: 10),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -81,8 +81,9 @@ class _AppButtonState extends State<AppButton>
                 widget.text,
                 style: const TextStyle(
                   color: AppColors.textPrimary,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 16,
+                  fontWeight: FontWeight.w900,
+                  fontSize: 15,
+                  letterSpacing: 0.6,
                 ),
               ),
             ],

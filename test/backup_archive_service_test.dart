@@ -60,6 +60,52 @@ void main() {
     expect(restoredJson.containsKey('imageFiles'), isFalse);
   });
 
+  test('PDF из техдокументации тоже переезжает', () async {
+    final Directory tmp = await Directory.systemTemp.createTemp(
+      'garage_docs_backup',
+    );
+    addTearDown(() async {
+      if (await tmp.exists()) await tmp.delete(recursive: true);
+    });
+
+    final File pdf = File('${tmp.path}/manual.pdf')
+      ..writeAsBytesSync(<int>[37, 80, 68, 70]);
+
+    final Map<String, dynamic> data = <String, dynamic>{
+      'cars': <dynamic>[],
+      'expenses': <dynamic>[],
+      'documents': <dynamic>[
+        <String, dynamic>{
+          'id': 'd1',
+          'carId': 'c1',
+          'title': 'Руководство',
+          'filePath': pdf.path,
+          'addedAt': DateTime(2025, 1, 1).toIso8601String(),
+          'sizeBytes': 4,
+        },
+      ],
+    };
+
+    final Uint8List archive = await BackupArchiveService.buildArchive(
+      jsonEncode(data),
+    );
+
+    final Directory restoredDir = Directory('${tmp.path}/restored_docs');
+    final RestoredBackup restored = await BackupArchiveService.readArchive(
+      archive,
+      targetImagesDir: restoredDir,
+    );
+
+    final Map<String, dynamic> restoredJson =
+        jsonDecode(restored.rawJson) as Map<String, dynamic>;
+    final String restoredPdfPath =
+        restoredJson['documents'][0]['filePath'] as String;
+
+    expect(restored.restoredPhotos, 1);
+    expect(restoredPdfPath, isNot(pdf.path));
+    expect(File(restoredPdfPath).readAsBytesSync(), <int>[37, 80, 68, 70]);
+  });
+
   test('старый JSON-бэкап читается как есть', () async {
     final String rawJson = jsonEncode(<String, dynamic>{
       'cars': <dynamic>[],

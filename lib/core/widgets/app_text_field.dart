@@ -13,6 +13,11 @@ class AppTextField extends StatelessWidget {
   /// автоматически разрешаем только цифры — буквы в пробег не пролезут.
   final List<TextInputFormatter>? inputFormatters;
 
+  /// Для описаний и заметок: многострочное поле.
+  final int maxLines;
+
+  final ValueChanged<String>? onChanged;
+
   const AppTextField({
     super.key,
     required this.label,
@@ -20,6 +25,8 @@ class AppTextField extends StatelessWidget {
     this.keyboardType = TextInputType.text,
     this.icon,
     this.inputFormatters,
+    this.maxLines = 1,
+    this.onChanged,
   });
 
   List<TextInputFormatter> get _effectiveFormatters {
@@ -47,6 +54,9 @@ class AppTextField extends StatelessWidget {
           controller: controller,
           keyboardType: keyboardType,
           inputFormatters: _effectiveFormatters,
+          onChanged: onChanged,
+          maxLines: maxLines,
+          minLines: maxLines > 1 ? 3 : 1,
           style: const TextStyle(
             color: AppColors.textPrimary,
             fontSize: 16,
