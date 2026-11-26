@@ -6,6 +6,7 @@ import 'package:car_list/core/widgets/app_toast.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:car_list/core/services/pdfium_loader.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:pdfrx/pdfrx.dart';
 import '../../bloc/garage_bloc.dart';
@@ -81,6 +82,9 @@ class PdfViewerPage extends StatelessWidget {
           if (!File(document.filePath).existsSync()) {
             return const _MissingFile();
           }
+
+          // macOS: гарантируем, что символы PDFium доступны процессу.
+          PdfiumLoader.ensureLoaded();
 
           return PdfViewer.file(
             document.filePath,

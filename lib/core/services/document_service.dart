@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:path_provider/path_provider.dart';
 import 'package:pdfrx/pdfrx.dart';
 
+import 'pdfium_loader.dart';
+
 /// Работа с техдокументацией: копируем файл в документы приложения
 /// и выжимаем текст для поиска.
 class DocumentService {
@@ -35,6 +37,7 @@ class DocumentService {
   static Future<String?> extractText(String path) async {
     PdfDocument? document;
     try {
+      PdfiumLoader.ensureLoaded();
       await pdfrxFlutterInitialize();
       document = await PdfDocument.openFile(path);
 
