@@ -119,4 +119,85 @@ void main() {
     expect(restored.restoredPhotos, 0);
     expect(restored.rawJson, rawJson);
   });
+
+  test('файловый экспорт/импорт (тот путь, что в приложении)', () async {
+    final Directory tmp = await Directory.systemTemp.createTemp('garage_file_backup');
+    addTearDown(() async {
+      if (await tmp.exists()) await tmp.delete(recursive: true);
+    });
+
+    final File carPhoto = File('${tmp.path}/car.jpg')
+      ..writeAsBytesSync(List<int>.generate(2048, (i) => i % 256));
+    final File receipt = File('${tmp.path}/receipt.png')
+      ..writeAsBytesSync(<int>[1, 2, 3, 4, 5]);
+
+    final Map<String, dynamic> data = <String, dynamic>{
+      'cars': <dynamic>[
+        <String, dynamic>{'id': 'c1', 'imagePath': carPhoto.path},
+      ],
+      'expenses': <dynamic>[
+        <String, dynamic>{
+          'id': 'e1',
+          'carId': 'c1',
+          'imagePath': receipt.path,
+        },
+      ],
+    };
+
+    final String zipPath = '${tmp.path}/backup.zip';
+    final int size = await BackupArchiveService.writeArchiveToFile(
+      jsonEncode(data),
+      zipPath,
+    );
+    expect(size, greaterThan(0));
+    expect(File(zipPath).existsSync(), isTrue);
+
+    final Directory restoredDir = Directory('${tmp.path}/restored');
+    final Map<String, Object> restored =
+        await BackupArchiveService.readArchiveFromFile(
+          zipPath,
+          targetImagesDirPath: restoredDir.path,
+        );
+
+    expect(restored['restoredPhotos'], 2);
+    final Map<String, dynamic> restoredJson =
+        jsonDecode(restored['rawJson']! as String) as Map<String, dynamic>;
+    final String carPath = restoredJson['cars'][0]['imagePath'] as String;
+    expect(carPath, isNot(carPhoto.path));
+    expect(File(carPath).lengthSync(), 2048);
+  });
+
+  test('недописанный архив даёт понятную ошибку, а не падение', () async {
+    final Directory tmp = await Directory.systemTemp.createTemp('garage_broken');
+    addTearDown(() async {
+      if (await tmp.exists()) await tmp.delete(recursive: true);
+    });
+
+    final File photo = File('${tmp.path}/car.jpg')
+      ..writeAsBytesSync(List<int>.generate(4096, (i) => i % 256));
+    final String zipPath = '${tmp.path}/backup.zip';
+
+    await BackupArchiveService.writeArchiveToFile(
+      jsonEncode(<String, dynamic>{
+        'cars': <dynamic>[
+          <String, dynamic>{'id': 'c1', 'imagePath': photo.path},
+        ],
+        'expenses': <dynamic>[],
+      }),
+      zipPath,
+    );
+
+    // Обрываем запись: как будто на телефоне кончилось место.
+    final List<int> bytes = File(zipPath).readAsBytesSync();
+    final File broken = File('${tmp.path}/broken.zip')
+      ..writeAsBytesSync(bytes.sublist(0, bytes.length ~/ 2));
+
+    await expectLater(
+      BackupArchiveService.readArchiveFromFile(
+        broken.path,
+        targetImagesDirPath: '${tmp.path}/restored',
+      ),
+      throwsA(isA<Exception>()),
+    );
+  });
 }

@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 import 'dart:ui';
 import 'package:car_list/core/services/backup_archive_service.dart';
 import 'package:car_list/core/theme/app_theme.dart';
@@ -20,16 +19,14 @@ class BackupBottomSheet extends StatelessWidget {
   const BackupBottomSheet({super.key, required this.garageState});
 
   /// Экспорт: JSON + все фото в одном zip-архиве.
-  /// Без этого после импорта на другом устройстве картинки были бы битыми.
+  /// Архив пишется сразу в файл и в отдельном изоляте — на телефоне держать
+  /// десятки мегабайт фото в памяти нельзя, Android просто убьёт процесс.
   void _executeExport(BuildContext context) async {
     try {
       final String rawJson = await context
           .read<GarageBloc>()
           .repository
           .exportBackupToString();
-      final Uint8List archiveBytes = await BackupArchiveService.buildArchive(
-        rawJson,
-      );
 
       if (!context.mounted) return;
 
@@ -40,42 +37,44 @@ class BackupBottomSheet extends StatelessWidget {
           type: FileType.custom,
           allowedExtensions: ['zip'],
         );
+        if (outputFile == null) return;
 
-        if (outputFile != null) {
-          final String finalPath = outputFile.endsWith('.zip')
-              ? outputFile
-              : '$outputFile.zip';
-          await File(finalPath).writeAsBytes(archiveBytes);
-          if (context.mounted) {
-            AppToast.show(context, message: 'Бэкап с фото сохранён в ZIP 📁');
-          }
+        final String finalPath = outputFile.endsWith('.zip')
+            ? outputFile
+            : '$outputFile.zip';
+        await BackupArchiveService.writeArchiveToFile(rawJson, finalPath);
+
+        if (context.mounted) {
+          AppToast.show(context, message: 'Бэкап с фото сохранён в ZIP 📁');
         }
       } else {
         final Directory tempDir = await getTemporaryDirectory();
-        final File tempFile = File('${tempDir.path}/garage_backup.zip');
-        await tempFile.writeAsBytes(archiveBytes);
+        final String zipPath = '${tempDir.path}/garage_backup.zip';
+        await BackupArchiveService.writeArchiveToFile(rawJson, zipPath);
 
         await Share.shareXFiles([
-          XFile(tempFile.path),
+          XFile(zipPath),
         ], text: 'Резервная копия моего автопарка G-R-G (JSON + фото)');
       }
     } catch (e) {
       if (context.mounted) {
         AppToast.show(
           context,
-          message: 'Ошибка при экспорте бэкапа епта',
+          message: 'Ошибка при экспорте бэкапа: '
+              '${e.toString().replaceAll("Exception: ", "")}',
           isError: true,
         );
       }
     }
   }
 
+  /// Импорт: файл читается по пути, потоково и в изоляте. Без `withData: true`,
+  /// иначе Android сначала читает весь ZIP в память, а потом падает на распаковке.
   void _executeImport(BuildContext context) async {
     try {
       final FilePickerResult? result = await FilePicker.platform.pickFiles(
         type: FileType.custom,
         allowedExtensions: ['zip', 'json'],
-        withData: true,
       );
 
       if (result == null) {
@@ -89,20 +88,20 @@ class BackupBottomSheet extends StatelessWidget {
         return;
       }
 
-      final PlatformFile pickedFile = result.files.single;
-      final Uint8List bytes =
-          pickedFile.bytes ?? await File(pickedFile.path!).readAsBytes();
-
-      if (bytes.isEmpty) {
-        throw Exception("Выбранный файл пуст. Нечего импортировать епт.");
+      final String? path = result.files.single.path;
+      if (path == null) {
+        throw Exception('Не удалось получить доступ к файлу');
       }
 
-      // ZIP (новый формат с фото) и обычный JSON (старые бэкапы)
-      // разбираются одним сервисом.
-      final RestoredBackup restored = await BackupArchiveService.readArchive(
-        bytes,
-      );
-      final String rawJson = restored.rawJson;
+      final Directory documents = await getApplicationDocumentsDirectory();
+      final Map<String, Object> restored =
+          await BackupArchiveService.readArchiveFromFile(
+            path,
+            targetImagesDirPath: '${documents.path}/images',
+          );
+
+      final String rawJson = restored['rawJson']! as String;
+      final int restoredPhotos = restored['restoredPhotos']! as int;
 
       final Map<String, dynamic> checkJson = jsonDecode(rawJson);
 
@@ -116,8 +115,8 @@ class BackupBottomSheet extends StatelessWidget {
 
         AppToast.show(
           context,
-          message: restored.restoredPhotos > 0
-              ? 'Импорт готов: фото восстановлено — ${restored.restoredPhotos} ⚡'
+          message: restoredPhotos > 0
+              ? 'Импорт готов: фото восстановлено — $restoredPhotos ⚡'
               : 'База данных успешно синхронизирована Ептить ! ⚡',
         );
 
