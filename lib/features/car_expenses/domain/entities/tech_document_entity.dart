@@ -11,6 +11,9 @@ class TechDocumentEntity {
   final String? note;
   final String? searchText;
 
+  /// Последняя открытая страница — «закладка», чтобы вернуться туда же.
+  final int? lastPage;
+
   const TechDocumentEntity({
     required this.id,
     required this.carId,
@@ -20,5 +23,20 @@ class TechDocumentEntity {
     this.sizeBytes = 0,
     this.note,
     this.searchText,
+    this.lastPage,
   });
+
+  TechDocumentEntity copyWith({String? title, String? note, int? lastPage}) {
+    return TechDocumentEntity(
+      id: id,
+      carId: carId,
+      title: title ?? this.title,
+      filePath: filePath,
+      addedAt: addedAt,
+      sizeBytes: sizeBytes,
+      note: note ?? this.note,
+      searchText: searchText,
+      lastPage: lastPage ?? this.lastPage,
+    );
+  }
 }

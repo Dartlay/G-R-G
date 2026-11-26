@@ -2,8 +2,10 @@
 
 import 'package:car_list/features/car_expenses/data/datasources/garage_local_data_source.dart';
 import 'package:car_list/features/car_expenses/data/models/car_model.dart';
+import 'package:car_list/features/car_expenses/data/models/tech_document_model.dart';
 import 'package:car_list/features/car_expenses/data/repositories/garage_repository_impl.dart';
 import 'package:car_list/features/car_expenses/domain/entities/car_entity.dart';
+import 'package:car_list/features/car_expenses/domain/entities/tech_document_entity.dart';
 import 'package:car_list/features/car_expenses/domain/usecases/add_expense_usecase.dart';
 import 'package:car_list/features/car_expenses/presentation/bloc/garage_bloc.dart';
 import 'package:car_list/features/car_expenses/presentation/bloc/garage_event.dart';
@@ -132,5 +134,50 @@ void main() {
 
     expect(find.text('Руководство по ремонту'), findsNothing);
     expect(find.textContaining('По запросу ничего не нашлось'), findsOneWidget);
+  });
+
+  test('закладка страницы документа переживает JSON', () {
+    final TechDocumentModel model = TechDocumentModel.fromEntity(
+      TechDocumentEntity(
+        id: 'd1',
+        carId: 'c1',
+        title: 'Руководство',
+        filePath: '/tmp/manual.pdf',
+        addedAt: DateTime(2025, 3, 1),
+        lastPage: 7,
+      ),
+    );
+
+    final Map<String, dynamic> json = model.toJson();
+    expect(json['lastPage'], 7);
+    expect(TechDocumentModel.fromJson(json).lastPage, 7);
+  });
+
+  test('блок запоминает последнюю прочитанную страницу', () async {
+    final GarageBloc bloc = await _loadBloc(
+      documents: [
+        {
+          'id': 'd1',
+          'carId': 'c1',
+          'title': 'Руководство',
+          'filePath': '/tmp/manual.pdf',
+          'addedAt': DateTime(2025, 3, 1).toIso8601String(),
+          'sizeBytes': 1024,
+        },
+      ],
+    );
+    addTearDown(bloc.close);
+
+    final TechDocumentEntity document =
+        (bloc.state as GarageLoaded).documents.single;
+
+    final Future<GarageState> saved = bloc.stream.firstWhere(
+      (state) => state is GarageLoaded && state.documents.single.lastPage == 5,
+    );
+    bloc.add(UpdateTechDocumentEvent(document: document.copyWith(lastPage: 5)));
+
+    final GarageLoaded loaded = await saved as GarageLoaded;
+    expect(loaded.documents.single.lastPage, 5);
+    expect(loaded.documents.single.title, 'Руководство');
   });
 }

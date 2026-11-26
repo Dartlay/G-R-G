@@ -10,6 +10,7 @@ class TechDocumentModel extends TechDocumentEntity {
     super.sizeBytes,
     super.note,
     super.searchText,
+    super.lastPage,
   });
 
   factory TechDocumentModel.fromJson(Map<String, dynamic> json) {
@@ -22,6 +23,7 @@ class TechDocumentModel extends TechDocumentEntity {
       sizeBytes: (json['sizeBytes'] as num?)?.toInt() ?? 0,
       note: json['note'] as String?,
       searchText: json['searchText'] as String?,
+      lastPage: (json['lastPage'] as num?)?.toInt(),
     );
   }
 
@@ -34,6 +36,7 @@ class TechDocumentModel extends TechDocumentEntity {
     'sizeBytes': sizeBytes,
     'note': note,
     'searchText': searchText,
+    'lastPage': lastPage,
   };
 
   factory TechDocumentModel.fromEntity(TechDocumentEntity entity) {
@@ -46,6 +49,7 @@ class TechDocumentModel extends TechDocumentEntity {
       sizeBytes: entity.sizeBytes,
       note: entity.note,
       searchText: entity.searchText,
+      lastPage: entity.lastPage,
     );
   }
 }

@@ -63,14 +63,47 @@ class DocumentTile extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 4),
-                Text(
-                  '${_formatSize(document.sizeBytes)} • '
-                  '${DateFormat('dd.MM.yyyy').format(document.addedAt)}',
-                  style: TextStyle(
-                    color: AppColors.textSecondary.withValues(alpha: 0.5),
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                  ),
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        '${_formatSize(document.sizeBytes)} • '
+                        '${DateFormat('dd.MM.yyyy').format(document.addedAt)}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: AppColors.textSecondary.withValues(alpha: 0.5),
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    if (document.lastPage != null) ...[
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.emerald.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: AppColors.emerald.withValues(alpha: 0.3),
+                          ),
+                        ),
+                        child: Text(
+                          'СТР. ${document.lastPage}',
+                          style: const TextStyle(
+                            color: AppColors.emerald,
+                            fontSize: 9,
+                            fontWeight: FontWeight.w900,
+                            fontFamily: 'Courier',
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
                 if (snippet != null) ...[
                   const SizedBox(height: 6),
